@@ -49,7 +49,9 @@ S3 = dict(
     grip_depth=4.0,       # how far the fingers reach over each board face
     wall=5.0,             # post wall outside the board edge
     post_d=24.0,          # post size, front to back
-    grip_top=38.0,        # posts stop here; everything above stays free
+    grip_top=42.0,        # posts stop here; everything above stays free
+    plug_relief=2.0,      # finger width below the ports, so plugs clear
+    plug_relief_top=34.0, # up to here the fingers stay narrow
     base_margin=9.0,      # base extension beyond the posts, each side
     base_back=34.0,
     base_front=16.0,
@@ -117,6 +119,13 @@ def build_s3(p):
     body = body.cut(box(-p["width_clear"] / 2, w + p["width_clear"] / 2,
                         -slot_w / 2, slot_w / 2, SEAT_H, p["grip_top"] + 1))
 
+    # narrower fingers under the USB-C ports: a plug and its overmould need
+    # about 13 mm, which the board only has in the middle
+    for x_from, x_to in ((p["plug_relief"], p["grip_depth"] + 0.1),
+                         (w - p["grip_depth"] - 0.1, w - p["plug_relief"])):
+        body = body.cut(box(x_from, x_to, -p["post_d"], p["post_d"],
+                            -1, p["plug_relief_top"]))
+
     lead_in = (cq.Workplane("YZ")
                .polyline([(-slot_w / 2, p["grip_top"] - p["lead_in"]),
                           (slot_w / 2, p["grip_top"] - p["lead_in"]),
@@ -150,8 +159,9 @@ WROOM = dict(
     lip_h=12.0,           # how far the lip rises above the seat
     socket_top=42.0,      # top of the side and back walls above the table
     lean=10.0,            # degrees, leans back so it cannot fall forward
-    cable_x=(6.5, 18.9),  # slot through the seat and base for the USB cable
-    cable_cut_y=-14.0,    # front notch in the base, so it stays one plate
+    channel_x=(2.0, 25.9),  # opening through the seat, wide enough for plugs
+    cable_x=(6.5, 18.9),    # narrower notch in the base, under the ports
+    cable_cut_y=-14.0,      # front notch in the base, so it stays one plate
     base_margin=10.0,
     base_back=24.0,       # towards the pins
     base_front=42.0,      # behind the socket, carries the antenna wall
@@ -193,8 +203,9 @@ def build_wroom(p):
     lip = box(outer_x0, outer_x1, front, y0, 0, SEAT_H + p["lip_h"])
 
     socket = seat.union(sides).union(back_wall).union(lip)
-    # the USB cable drops through the seat, the lip and the base
-    socket = socket.cut(box(p["cable_x"][0], p["cable_x"][1],
+    # the seat and the lip are open across the middle: a USB-C plug needs
+    # about 13 mm and the two ports together nearly span the board
+    socket = socket.cut(box(p["channel_x"][0], p["channel_x"][1],
                             front - 1, back + 1, -1, SEAT_H + 1))
 
     # lean the whole socket back around the front edge of the seat
