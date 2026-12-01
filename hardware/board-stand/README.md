@@ -1,0 +1,102 @@
+# ESP32 ボード用スタンド（S3 / WROOM）
+
+Wi-Fi CSI の送信機に使っている 2 種類のボードを、**アンテナを上に向けて**机に
+立てるためのスタンドです。どちらも USB ケーブルを挿したまま置けます。
+
+| ボード | プロファイル | STL | プレビュー |
+|---|---|---|---|
+| ESP32-S3（27.94 × 57.15 mm、u.FL 外部アンテナ） | `s3` | `s3.stl` | `s3-preview.png` |
+| ESP32-WROOM（27.9 × 48.2 mm、ピンヘッダ付き） | `wroom` | `wroom.stl` | `wroom-preview.png` |
+
+`stand.py` が唯一のソースです。寸法を変えて再生成できます。
+
+```bash
+uv run --with cadquery --with cairosvg --with pillow python hardware/board-stand/stand.py s3
+uv run --with cadquery --with cairosvg --with pillow python hardware/board-stand/stand.py wroom
+```
+
+## S3 用（`s3.stl`）
+
+![s3](s3-preview.png)
+
+- ベース **55.9 × 50.0 × 4.0 mm**（角 R3）
+- 左右 2 本のポストが基板の**左右の縁を挟む**（面を覆うのは片側 4 mm ずつ）
+- ポスト上端は卓上 **38 mm**、基板上端は **75.2 mm** → **上 37 mm は完全に自由**
+- 基板下端は卓上 **18 mm**。USB-C 2 口にプラグを挿せる
+- ベース前中央を切り欠き、ケーブルを真下に逃がせる
+- 背面に**アンテナ用の壁**（20 × 5 × 高さ 45 mm）。卓上 **40 mm** に **Ø6.4 mm の横穴**
+- ホイップは**L 字コネクタ**なので、軸を水平にすると屈曲で**真上**に立つ（縦穴だと横向きになる）
+- バルクヘッドは基板側から差し、ナットと u.FL ケーブルも基板側。ホイップは壁の奥に立つ
+
+寸法の要点:
+
+| 項目 | 値 |
+|---|---|
+| スロット幅 | 2.10 mm（基板厚 1.6 + 0.5） |
+| スロット入り口 | 2.5 mm の面取り |
+| アンテナ穴 | Ø6.4 mm（SMA ねじ 6.35 mm）。実測が 5.3 mm なら `ant_hole_d=5.4` |
+
+## WROOM 用（`wroom.stl`）
+
+![wroom](wroom-preview.png)
+
+WROOM はピンヘッダで厚く、しかもヘッダが**長辺に沿っている**ため、S3 のように
+縁を挟む方式が使えません（挟むとピンに当たる）。そこで**下端をソケットで受ける**形に
+しています。
+
+- ソケット内寸 **28.7 × 21.9 mm**（基板 27.9 幅、ヘッダ込み厚 21.1 + 余裕 0.8）
+- 基板の下端は卓上 **18 mm**。座面の中央に**ケーブル用の溝**（幅 12.4 mm）があり、
+  USB ケーブルは前方向へ抜ける
+- ソケットは**10° 後ろに傾斜**。基板は背後の壁にもたれるので、前へ倒れない
+- 前面の**リップ**（高さ 12 mm）が基板の前滑りを止める。ピンには触れない
+- 側面・背面の壁は卓上 42 mm まで。基板上端は 66.2 mm なので、モジュール（アンテナ）は壁より上に出る
+- ベースは **55.7 × 46.0 × 4.0 mm**。ケーブル溝の部分だけ前が開いている
+
+寸法の要点:
+
+| 項目 | 値 | 備考 |
+|---|---|---|
+| 基板幅 / 高さ | 27.9 / 48.2 mm | 実測値 |
+| ピンの張り出し | 11 mm（`pin_out`） | 実測して調整 |
+| ヘッダの厚み | 8.5 mm（`header_out`） | 実測して調整 |
+| ソケット内寸 | 28.7 × 21.9 mm | 基板 + 0.8 mm |
+| 傾斜 | 10° | 倒れ防止。`lean` で変更 |
+
+## 印刷
+
+どちらも共通です。
+
+- 素材: PLA か PETG
+- レイヤー: 0.2 mm、壁 3 周、インフィル 15〜20%
+- **サポート不要**（S3 のスロットは縦溝、WROOM のソケットは開いた箱）
+- 向き: ベース板を下にしてそのままスライス
+- きつい場合は `SLOT_CLEAR` / `socket_clear` を少し増やす
+
+## 組み立て
+
+**S3**
+
+1. 基板を上からスロットに差し込む（入り口は面取り付き）
+2. 下端が座面に当たるまで落とす
+3. USB-C ケーブルを下から差す
+4. u.FL の SMA 側を壁の横穴に手前から通し、手前側でナットを締める
+5. ホイップを奥側にねじ込み、L 字を回して真上に向ける
+
+**WROOM**
+
+1. 基板の下端（USB 側）をソケットに上から差し込む
+2. 背面の壁にもたれるまで入れる（10° 傾く）
+3. USB ケーブルを座面の溝とベースの開口から前へ出す
+
+## English
+
+Parametric stands for the two CSI boards, generated from one script:
+`stand.py s3` and `stand.py wroom`.
+
+The S3 board (27.94 x 57.15 mm) is gripped by its side edges with the top 37 mm
+free, and a wall at the back carries a 6.4 mm horizontal hole for the SMA
+bulkhead of the right-angle whip. The WROOM board (27.9 x 48.2 mm) is too thick
+to grip - the pin headers run along both long edges - so its lower end drops
+into a socket that leans back 10 degrees, with the bottom edge 18 mm above the
+table and a channel through the seat for the USB cable. Print flat on the base,
+no supports. All dimensions are parameters at the top of `stand.py`.
