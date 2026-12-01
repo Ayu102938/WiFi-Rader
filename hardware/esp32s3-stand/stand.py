@@ -36,11 +36,24 @@ SEAT_H = 18.0        # board bottom above the table: room for USB-C plugs
 GRIP_TOP = 38.0      # posts stop here, the antenna area above stays free
 BASE_T = 4.0
 BASE_MARGIN = 9.0    # base extension beyond the posts, each side
-BASE_BACK = 30.0     # base extension behind the board
+BASE_BACK = 34.0     # base extension behind the board (the antenna mast lives here)
 BASE_FRONT = 16.0    # base extension in front of the board
 CABLE_X = (7.0, BOARD_W - 7.0)          # opening under the USB-C ports
 CABLE_Y = (-9.0, BASE_FRONT + 2.0)
 LEAD_IN = 2.5        # chamfered slot entry, helps when dropping the board in
+
+# --- external antenna ------------------------------------------------------
+# The boards feed a u.FL pigtail to an SMA bulkhead; the mast gives that
+# connector a vertical seat behind the board so the whip stands straight up.
+ANT_MAST = True
+ANT_MAST_X = BOARD_W / 2      # left/right position of the mast
+ANT_MAST_Y = -16.0            # hole centre, behind the board
+ANT_HOLE_D = 6.5              # SMA / RP-SMA bulkhead thread is 6.35 mm
+ANT_SHELF = 16.0              # shelf size, front to back and left to right
+ANT_WALL_T = 3.0              # back wall under the shelf
+ANT_SHELF_T = 4.0             # shelf thickness
+ANT_SHELF_TOP = 22.0          # table to the top of the shelf (room for the nut)
+ANT_COLUMN_D = 10.0
 
 
 def box(x0, x1, y0, y1, z0, z1):
@@ -48,6 +61,23 @@ def box(x0, x1, y0, y1, z0, z1):
     return (cq.Workplane("XY")
             .box(x1 - x0, y1 - y0, z1 - z0, centered=False)
             .translate((x0, y0, z0)))
+
+
+def antenna_mast():
+    """Back wall plus a shelf with a vertical hole for the SMA bulkhead.
+
+    The wall sits at the back edge of the shelf, so the space under the hole
+    stays open and the bulkhead nut can be fitted from the side and below.
+    """
+    shelf_bottom = ANT_SHELF_TOP - ANT_SHELF_T
+    y_back = ANT_MAST_Y - ANT_SHELF / 2
+    wall = box(ANT_MAST_X - ANT_SHELF / 2, ANT_MAST_X + ANT_SHELF / 2,
+               y_back, y_back + ANT_WALL_T, 0, shelf_bottom)
+    shelf = box(ANT_MAST_X - ANT_SHELF / 2, ANT_MAST_X + ANT_SHELF / 2,
+                y_back, y_back + ANT_SHELF, shelf_bottom, ANT_SHELF_TOP)
+    hole = (cq.Workplane("XY").circle(ANT_HOLE_D / 2).extrude(ANT_SHELF_T + 2)
+            .translate((ANT_MAST_X, ANT_MAST_Y, shelf_bottom - 1)))
+    return wall.union(shelf).cut(hole)
 
 
 def build():
@@ -85,6 +115,9 @@ def build():
     # keep the base clear under the USB-C ports so cables can be plugged in
     body = body.cut(box(CABLE_X[0], CABLE_X[1], CABLE_Y[0], CABLE_Y[1], -1, BASE_T + 1))
 
+    if ANT_MAST:
+        body = body.union(antenna_mast())
+
     return body.clean()
 
 
@@ -99,6 +132,9 @@ def describe(body):
     print("board top         %.1f mm above the table" % (SEAT_H + BOARD_H))
     print("free above grips  %.1f mm (antenna %.1f mm wide stays untouched)"
           % (SEAT_H + BOARD_H - GRIP_TOP, ANTENNA_W))
+    if ANT_MAST:
+        print("antenna mast      hole %.1f mm at (%.1f, %.1f), shelf top %.1f mm"
+              % (ANT_HOLE_D, ANT_MAST_X, ANT_MAST_Y, ANT_SHELF_TOP))
     print("solid is valid    %s" % body.val().isValid())
 
 
