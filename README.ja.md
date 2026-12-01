@@ -117,6 +117,37 @@ eim run "idf.py -p /dev/ttyUSB0 -b 921600 flash" v5.5.6
 RX のコンソールは 921600 baud（`sdkconfig.defaults`）、TX は ESP-IDF 既定の
 115200 です。TX をモニタするときは `-b 115200` を指定してください。
 
+### 複数の送信機（マルチリンク）
+
+1 台の受信機で複数の送信機を受けられるようにすると、マルチリンクのセンサーになります。
+ボードはすべて同じソースから焼き、`menuconfig` で個体ごとにインデックスを変えます。
+
+```bash
+cd examples/get-started/csi_send
+eim run "idf.py menuconfig" v5.5.6      # → CSI sender
+eim run "idf.py build" v5.5.6
+eim run "idf.py -p /dev/ttyACM0 -b 460800 flash" v5.5.6
+```
+
+| オプション | 意味 |
+|-----------|------|
+| `CSI_TX_INDEX` | 送信機アドレス `1a:00:00:00:00:<index>` の末尾。ボードごとに別の値にする |
+| `CSI_TX_CHANNEL` | チャネル。受信機と揃える（既定 11） |
+| `CSI_TX_RATE` | 毎秒のパケット数（既定 100） |
+
+受信機はすべてのインデックスを受け取り、`CSI_DATA` 行の 3 列目に送信元 MAC を
+出力します。どの送信機からのパケットかはこの列で区別できます。受信機自身の
+アドレスとチャネルは *CSI receiver* で設定します。
+
+送信機はすべて受信機のシリアルを共有します。`CSI_DATA` 1 行は約 1.2 kB なので、
+921600 baud では合計約 75 packets/s が上限です。3 台なら 1 台あたり約 25 packets/s。
+3 リンクを 50 packets/s ずつで取るには、受信機の console ボーレートを menuconfig
+（*Component config → ESP System Settings → Console UART baudrate*）で 2000000 に
+して再ビルド・書き込みし、Python ツールに `-b 2000000` を渡してください。
+
+なお、CLI ツールとダッシュボードは現状ストリームを 1 リンクとして扱います。
+送信機ごとに分割する処理は未実装です。
+
 ## 在否検出
 
 ```bash
@@ -289,6 +320,9 @@ uv run python csi_web_server.py -p /dev/ttyACM0     # → http://127.0.0.1:8000/
   ダッシュボード）
 - 2026-11-19 — 本 README をセットアップガイドとして書き直し、`README.md`（英語）と
   `README.ja.md`（日本語）に分割
+- 2026-12-01 — `csi_send`: 送信機インデックス・チャネル・送信レートをソースではなく
+  menuconfig で設定できるように変更。`csi_recv`: すべての送信機インデックスを受理し、
+  1 台の受信機で複数リンクを扱えるように変更
 
 変更したファイルには、それぞれ先頭に変更通知を入れています。
 

@@ -1,0 +1,29 @@
+menu "CSI sender"
+
+    config CSI_TX_INDEX
+        int "Transmitter index (last MAC byte)"
+        range 1 254
+        default 1
+        help
+            Last byte of the transmitter address 1a:00:00:00:00:<index>.
+            Flash every transmitter of a multi-transmitter setup with a
+            different index, so the receiver and the host tools can tell the
+            links apart.  The receiver accepts any index.
+
+    config CSI_TX_CHANNEL
+        int "Wi-Fi channel"
+        range 1 14
+        default 11
+        help
+            Channel shared by the transmitters and the receiver.
+
+    config CSI_TX_RATE
+        int "Packets per second"
+        range 1 200
+        default 100
+        help
+            Packets sent per second.  The receiver's serial link is shared by
+            every transmitter it hears: 921600 baud carries about 75 packets
+            per second in total, 2000000 baud about 163.
+
+endmenu

@@ -1,0 +1,10 @@
+menu "CSI receiver"
+
+    config CSI_RX_CHANNEL
+        int "Wi-Fi channel"
+        range 1 14
+        default 11
+        help
+            Channel the transmitters use.
+
+endmenu

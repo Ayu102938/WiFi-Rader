@@ -120,6 +120,40 @@ eim run "idf.py -p /dev/ttyUSB0 -b 921600 flash" v5.5.6
 The RX console runs at 921600 baud (`sdkconfig.defaults`); the TX console keeps
 the ESP-IDF default of 115200, so use `-b 115200` when you monitor TX.
 
+### Several transmitters
+
+One receiver can serve several transmitters, which makes the setup a multi-link
+sensor. Every board is flashed from the same source with a different index set
+in menuconfig:
+
+```bash
+cd examples/get-started/csi_send
+eim run "idf.py menuconfig" v5.5.6      # -> CSI sender
+eim run "idf.py build" v5.5.6
+eim run "idf.py -p /dev/ttyACM0 -b 460800 flash" v5.5.6
+```
+
+| Option | Meaning |
+|--------|---------|
+| `CSI_TX_INDEX` | last byte of the transmitter address `1a:00:00:00:00:<index>`; give every board its own |
+| `CSI_TX_CHANNEL` | channel, shared with the receiver (default 11) |
+| `CSI_TX_RATE` | packets per second (default 100) |
+
+The receiver accepts every transmitter index and prints the sender MAC in the
+third column of each `CSI_DATA` line, so the sender of a packet can be told
+apart downstream. The receiver's own address and channel are set under *CSI
+receiver*.
+
+All transmitters share the receiver's serial link: one `CSI_DATA` line is about
+1.2 kB, so 921600 baud carries roughly 75 packets/s in total. Three transmitters
+therefore reach about 25 packets/s each. For three links at 50 packets/s, raise
+the receiver's console baudrate to 2000000 (*Component config → ESP System
+Settings → Console UART baudrate*), rebuild and flash it, then pass `-b 2000000`
+to the Python tools.
+
+The CLI tools and the dashboard still treat the stream as a single link;
+splitting it per transmitter is not implemented yet.
+
 ## Presence detector
 
 ```bash
@@ -305,6 +339,9 @@ This fork started from `espressif/esp-csi` (Apache License 2.0). Changes by
   the same detectors.
 - 2026-11-19 — rewrote this README as a setup guide and split it into
   `README.md` (English) and `README.ja.md` (Japanese).
+- 2026-12-01 — `csi_send`: transmitter index, channel and packets per second are
+  set in menuconfig instead of the source; `csi_recv`: accepts every transmitter
+  index, so one receiver can serve several links.
 
 Each modified file also carries its change notice in the header.
 
