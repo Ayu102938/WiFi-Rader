@@ -67,7 +67,36 @@ S3 = dict(
     ant_hole_d=6.4,
     ant_gusset_d=10.0,
     ant_gusset_h=14.0,
+    ant_gusset_dir=1,     # web on the board side (+Y)
 )
+
+
+def antenna_wall(p):
+    """Vertical wall with a horizontal SMA bulkhead hole, plus a reinforcing web.
+
+    The whip has a right-angle base, so the hole must be horizontal for the
+    elbow to turn it upright.  ``ant_gusset_dir`` says which side of the wall
+    faces the board; the web goes there.
+    """
+    y0 = p["ant_wall_y"] - p["ant_wall_t"] / 2
+    y1 = p["ant_wall_y"] + p["ant_wall_t"] / 2
+    wall = box(p["ant_wall_x"] - p["ant_wall_w"] / 2, p["ant_wall_x"] + p["ant_wall_w"] / 2,
+               y0, y1, 0, p["ant_wall_h"])
+
+    face = y1 if p["ant_gusset_dir"] > 0 else y0
+    web = (cq.Workplane("YZ")
+           .polyline([(face, 0),
+                      (face + p["ant_gusset_dir"] * p["ant_gusset_d"], 0),
+                      (face, p["ant_gusset_h"])])
+           .close().extrude(p["ant_wall_w"])
+           .translate((p["ant_wall_x"] - p["ant_wall_w"] / 2, 0, 0)))
+
+    hole = cq.Workplane(obj=cq.Solid.makeCylinder(
+        p["ant_hole_d"] / 2, p["ant_wall_t"] + 2,
+        cq.Vector(p["ant_wall_x"], y0 - 1, p["ant_hole_z"]),
+        cq.Vector(0, 1, 0)))
+
+    return wall.union(web).cut(hole)
 
 
 def build_s3(p):
@@ -100,20 +129,7 @@ def build_s3(p):
                         p["cable_y"][0], p["cable_y"][1], -1, BASE_T + 1))
 
     if p["antenna"]:
-        wall = box(p["ant_wall_x"] - p["ant_wall_w"] / 2, p["ant_wall_x"] + p["ant_wall_w"] / 2,
-                   p["ant_wall_y"] - p["ant_wall_t"] / 2, p["ant_wall_y"] + p["ant_wall_t"] / 2,
-                   0, p["ant_wall_h"])
-        web = (cq.Workplane("YZ")
-               .polyline([(p["ant_wall_y"] + p["ant_wall_t"] / 2, 0),
-                          (p["ant_wall_y"] + p["ant_wall_t"] / 2 + p["ant_gusset_d"], 0),
-                          (p["ant_wall_y"] + p["ant_wall_t"] / 2, p["ant_gusset_h"])])
-               .close().extrude(p["ant_wall_w"])
-               .translate((p["ant_wall_x"] - p["ant_wall_w"] / 2, 0, 0)))
-        hole = cq.Workplane(obj=cq.Solid.makeCylinder(
-            p["ant_hole_d"] / 2, p["ant_wall_t"] + 2,
-            cq.Vector(p["ant_wall_x"], p["ant_wall_y"] - (p["ant_wall_t"] + 2) / 2, p["ant_hole_z"]),
-            cq.Vector(0, 1, 0)))
-        body = body.union(wall).union(web).cut(hole)
+        body = body.union(antenna_wall(p))
 
     return body.clean()
 
@@ -135,10 +151,22 @@ WROOM = dict(
     socket_top=42.0,      # top of the side and back walls above the table
     lean=10.0,            # degrees, leans back so it cannot fall forward
     cable_x=(6.5, 18.9),  # slot through the seat and base for the USB cable
-    cable_cut_y=6.0,      # how far back the base opening reaches
+    cable_cut_y=-14.0,    # front notch in the base, so it stays one plate
     base_margin=10.0,
     base_back=24.0,       # towards the pins
-    base_front=22.0,      # behind the socket
+    base_front=42.0,      # behind the socket, carries the antenna wall
+    # external antenna, same bulkhead and right-angle whip as the S3
+    antenna=True,
+    ant_wall_x=13.95,
+    ant_wall_w=20.0,
+    ant_wall_t=5.0,
+    ant_wall_y=32.5,      # clear of the leaning socket
+    ant_wall_h=45.0,
+    ant_hole_z=40.0,
+    ant_hole_d=6.4,
+    ant_gusset_d=10.0,
+    ant_gusset_h=14.0,
+    ant_gusset_dir=-1,    # web on the board side (-Y)
 )
 
 
@@ -186,6 +214,10 @@ def build_wroom(p):
     # nothing may hang below the table
     body = body.cut(box(base_x0 - 10, base_x1 + 10, -p["base_back"] - 10,
                         p["base_front"] + 10, -10, 0))
+
+    if p["antenna"]:
+        body = body.union(antenna_wall(p))
+
     return body.clean()
 
 
@@ -211,6 +243,8 @@ def describe_wroom(p, body):
                                                thick + p["socket_clear"]))
     print("seat / board top %.1f / %.1f mm" % (SEAT_H, SEAT_H + p["board_h"]))
     print("lean             %.0f deg back" % p["lean"])
+    print("antenna hole     %.1f mm at x=%.1f, y=%.1f, z=%.1f"
+          % (p["ant_hole_d"], p["ant_wall_x"], p["ant_wall_y"], p["ant_hole_z"]))
     print("envelope         %.1f x %.1f x %.1f mm" % (bb.xlen, bb.ylen, bb.zlen))
     print("valid            %s" % body.val().isValid())
 

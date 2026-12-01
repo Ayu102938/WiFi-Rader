@@ -49,8 +49,11 @@ WROOM はピンヘッダで厚く、しかもヘッダが**長辺に沿ってい
   USB ケーブルは前方向へ抜ける
 - ソケットは**10° 後ろに傾斜**。基板は背後の壁にもたれるので、前へ倒れない
 - 前面の**リップ**（高さ 12 mm）が基板の前滑りを止める。ピンには触れない
-- 側面・背面の壁は卓上 42 mm まで。基板上端は 66.2 mm なので、モジュール（アンテナ）は壁より上に出る
-- ベースは **55.7 × 46.0 × 4.0 mm**。ケーブル溝の部分だけ前が開いている
+- 側面・背面の壁は卓上 42 mm まで。基板上端は 66.2 mm なので、モジュールは壁より上に出る
+- 背面に S3 と**同じアンテナ用の壁**（20 × 5 × 高さ 45 mm、卓上 40 mm に **Ø6.4 mm の横穴**）。
+  ソケットが 10° 傾くので、壁は**ソケットの後端から 8 mm 離して**ある（u.FL ケーブルと
+  フランジが入る余地）。ナットとホイップは壁の奥側（ソケットと反対側）
+- ベースは **55.7 × 66.0 × 4.0 mm**。前中央にケーブル用の切り欠き
 
 寸法の要点:
 
@@ -61,6 +64,8 @@ WROOM はピンヘッダで厚く、しかもヘッダが**長辺に沿ってい
 | ヘッダの厚み | 8.5 mm（`header_out`） | 実測して調整 |
 | ソケット内寸 | 28.7 × 21.9 mm | 基板 + 0.8 mm |
 | 傾斜 | 10° | 倒れ防止。`lean` で変更 |
+| アンテナ穴 | Ø6.4 mm、卓上 40 mm | S3 と同じ（`ant_hole_d` で変更） |
+| 全体外形 | 55.7 × 66.0 × 45.0 mm | |
 
 ## 印刷
 
@@ -86,7 +91,9 @@ WROOM はピンヘッダで厚く、しかもヘッダが**長辺に沿ってい
 
 1. 基板の下端（USB 側）をソケットに上から差し込む
 2. 背面の壁にもたれるまで入れる（10° 傾く）
-3. USB ケーブルを座面の溝とベースの開口から前へ出す
+3. USB ケーブルを座面の溝とベースの切り欠きから前へ出す
+4. u.FL の SMA 側をアンテナ壁の横穴に差し、奥側でナットを締める
+5. ホイップを奥側にねじ込み、L 字を回して真上に向ける
 
 ## English
 
@@ -98,5 +105,7 @@ free, and a wall at the back carries a 6.4 mm horizontal hole for the SMA
 bulkhead of the right-angle whip. The WROOM board (27.9 x 48.2 mm) is too thick
 to grip - the pin headers run along both long edges - so its lower end drops
 into a socket that leans back 10 degrees, with the bottom edge 18 mm above the
-table and a channel through the seat for the USB cable. Print flat on the base,
-no supports. All dimensions are parameters at the top of `stand.py`.
+table and a channel through the seat for the USB cable. Both carry the same
+antenna wall: a 6.4 mm horizontal hole 40 mm above the table for the SMA
+bulkhead, with the nut and the whip behind it. Print flat on the base, no
+supports. All dimensions are parameters at the top of `stand.py`.
