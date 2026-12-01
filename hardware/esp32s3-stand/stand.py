@@ -43,17 +43,20 @@ CABLE_Y = (-9.0, BASE_FRONT + 2.0)
 LEAD_IN = 2.5        # chamfered slot entry, helps when dropping the board in
 
 # --- external antenna ------------------------------------------------------
-# The boards feed a u.FL pigtail to an SMA bulkhead; the mast gives that
-# connector a vertical seat behind the board so the whip stands straight up.
+# The whip has a right-angle (L) base, so the bulkhead is mounted in a vertical
+# wall with a horizontal hole: the elbow then turns the whip upright.  The
+# thread faces backwards and the whip stands behind the stand; the nut and the
+# u.FL pigtail stay on the front, in the gap towards the board.
 ANT_MAST = True
-ANT_MAST_X = BOARD_W / 2      # left/right position of the mast
-ANT_MAST_Y = -16.0            # hole centre, behind the board
-ANT_HOLE_D = 6.5              # SMA / RP-SMA bulkhead thread is 6.35 mm
-ANT_SHELF = 16.0              # shelf size, front to back and left to right
-ANT_WALL_T = 3.0              # back wall under the shelf
-ANT_SHELF_T = 4.0             # shelf thickness
-ANT_SHELF_TOP = 22.0          # table to the top of the shelf (room for the nut)
-ANT_COLUMN_D = 10.0
+ANT_WALL_X = BOARD_W / 2      # left/right centre of the wall
+ANT_WALL_W = 20.0             # wall width
+ANT_WALL_T = 5.0              # wall thickness
+ANT_WALL_Y = -27.0            # wall centre, behind the board
+ANT_WALL_H = 45.0             # wall height above the table
+ANT_HOLE_Z = 40.0             # height of the bulkhead hole
+ANT_HOLE_D = 6.4              # SMA / RP-SMA thread is 6.35 mm (5.4 for a 5.3 mm part)
+ANT_GUSSET_D = 10.0           # reinforcing web, front of the wall
+ANT_GUSSET_H = 14.0
 
 
 def box(x0, x1, y0, y1, z0, z1):
@@ -64,20 +67,31 @@ def box(x0, x1, y0, y1, z0, z1):
 
 
 def antenna_mast():
-    """Back wall plus a shelf with a vertical hole for the SMA bulkhead.
+    """Vertical wall with a horizontal bulkhead hole, plus a reinforcing web.
 
-    The wall sits at the back edge of the shelf, so the space under the hole
-    stays open and the bulkhead nut can be fitted from the side and below.
+    The bulkhead goes in from the front (thread pointing backwards), so the
+    right-angle whip rises behind the stand and the nut sits in the open gap
+    towards the board.
     """
-    shelf_bottom = ANT_SHELF_TOP - ANT_SHELF_T
-    y_back = ANT_MAST_Y - ANT_SHELF / 2
-    wall = box(ANT_MAST_X - ANT_SHELF / 2, ANT_MAST_X + ANT_SHELF / 2,
-               y_back, y_back + ANT_WALL_T, 0, shelf_bottom)
-    shelf = box(ANT_MAST_X - ANT_SHELF / 2, ANT_MAST_X + ANT_SHELF / 2,
-                y_back, y_back + ANT_SHELF, shelf_bottom, ANT_SHELF_TOP)
-    hole = (cq.Workplane("XY").circle(ANT_HOLE_D / 2).extrude(ANT_SHELF_T + 2)
-            .translate((ANT_MAST_X, ANT_MAST_Y, shelf_bottom - 1)))
-    return wall.union(shelf).cut(hole)
+    wall = box(ANT_WALL_X - ANT_WALL_W / 2, ANT_WALL_X + ANT_WALL_W / 2,
+               ANT_WALL_Y - ANT_WALL_T / 2, ANT_WALL_Y + ANT_WALL_T / 2,
+               0, ANT_WALL_H)
+
+    # triangular web on the board side, so the wall cannot flex backwards
+    web = (cq.Workplane("YZ")
+           .polyline([(ANT_WALL_Y + ANT_WALL_T / 2, 0),
+                      (ANT_WALL_Y + ANT_WALL_T / 2 + ANT_GUSSET_D, 0),
+                      (ANT_WALL_Y + ANT_WALL_T / 2, ANT_GUSSET_H)])
+           .close()
+           .extrude(ANT_WALL_W)
+           .translate((ANT_WALL_X - ANT_WALL_W / 2, 0, 0)))
+
+    hole = cq.Workplane(obj=cq.Solid.makeCylinder(
+        ANT_HOLE_D / 2, ANT_WALL_T + 2,
+        cq.Vector(ANT_WALL_X, ANT_WALL_Y - (ANT_WALL_T + 2) / 2, ANT_HOLE_Z),
+        cq.Vector(0, 1, 0)))
+
+    return wall.union(web).cut(hole)
 
 
 def build():
@@ -133,8 +147,8 @@ def describe(body):
     print("free above grips  %.1f mm (antenna %.1f mm wide stays untouched)"
           % (SEAT_H + BOARD_H - GRIP_TOP, ANTENNA_W))
     if ANT_MAST:
-        print("antenna mast      hole %.1f mm at (%.1f, %.1f), shelf top %.1f mm"
-              % (ANT_HOLE_D, ANT_MAST_X, ANT_MAST_Y, ANT_SHELF_TOP))
+        print("antenna wall      %.1f mm hole at x=%.1f, z=%.1f, wall back %.1f mm"
+              % (ANT_HOLE_D, ANT_WALL_X, ANT_HOLE_Z, ANT_WALL_Y - ANT_WALL_T / 2))
     print("solid is valid    %s" % body.val().isValid())
 
 
