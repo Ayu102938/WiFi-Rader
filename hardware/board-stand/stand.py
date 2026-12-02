@@ -44,8 +44,8 @@ S3 = dict(
     board_w=27.94,        # width, horizontal when the board stands
     board_h=57.15,        # height when the board stands
     board_t=1.60,         # PCB thickness
-    slot_clear=0.50,      # total clearance across the board thickness
-    width_clear=0.40,     # total clearance across the board width
+    slot_clear=0.80,      # total clearance across the board thickness
+    width_clear=1.20,     # total clearance across the board width
     grip_depth=4.0,       # how far the fingers reach over each board face
     wall=5.0,             # post wall outside the board edge
     post_d=24.0,          # post size, front to back
@@ -58,6 +58,8 @@ S3 = dict(
     cable_x=(7.0, 20.94),  # opening under the USB-C ports
     cable_y=(-9.0, 18.0),
     lead_in=2.5,
+    entry_extra=1.2,      # extra room each side at the slot entry
+    entry_h=3.0,
     # external antenna: right-angle whip on an SMA bulkhead
     antenna=True,
     ant_wall_x=13.97,
@@ -134,6 +136,12 @@ def build_s3(p):
                .close().extrude(w + 2).translate((-1, 0, 0)))
     body = body.cut(lead_in)
 
+    # a slightly wider mouth at the top, so the board can be started straight
+    body = body.cut(box(-p["width_clear"] / 2 - p["entry_extra"],
+                        w + p["width_clear"] / 2 + p["entry_extra"],
+                        -slot_w / 2 - p["entry_extra"], slot_w / 2 + p["entry_extra"],
+                        p["grip_top"] - p["entry_h"], p["grip_top"] + 1))
+
     body = body.cut(box(p["cable_x"][0], p["cable_x"][1],
                         p["cable_y"][0], p["cable_y"][1], -1, BASE_T + 1))
 
@@ -152,7 +160,7 @@ WROOM = dict(
     pcb_t=1.60,
     pin_out=11.0,         # male pins below the PCB
     header_out=8.5,       # female header bodies above the PCB
-    socket_clear=0.8,     # total clearance around the board
+    socket_clear=1.2,     # total clearance around the board
     wall_t=3.5,           # side walls of the socket
     back_t=3.5,           # back wall the board leans on
     lip_t=3.0,            # front lip that stops the board sliding forward
