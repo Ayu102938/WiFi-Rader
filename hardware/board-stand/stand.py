@@ -161,7 +161,7 @@ WROOM = dict(
     lean=10.0,            # degrees, leans back so it cannot fall forward
     channel_x=(2.0, 25.9),  # opening through the seat, wide enough for plugs
     cable_x=(6.5, 18.9),    # narrower notch in the base, under the ports
-    cable_cut_y=-14.0,      # front notch in the base, so it stays one plate
+    cable_cut_y=4.0,        # base is open under the power connector too
     base_margin=10.0,
     base_back=24.0,       # towards the pins
     base_front=42.0,      # behind the socket, carries the antenna wall
@@ -219,8 +219,9 @@ def build_wroom(p):
             .edges("|Z").fillet(3.0))
 
     body = base.union(socket)
-    # open the base only towards the front, so it stays one piece
-    body = body.cut(box(p["cable_x"][0], p["cable_x"][1],
+    # open the base under the connector as well, as wide as the seat channel,
+    # so a plug and its cable can drop straight down; the wings keep it solid
+    body = body.cut(box(p["channel_x"][0], p["channel_x"][1],
                         -p["base_back"] - 1, p["cable_cut_y"], -1, BASE_T + 1))
     # nothing may hang below the table
     body = body.cut(box(base_x0 - 10, base_x1 + 10, -p["base_back"] - 10,
