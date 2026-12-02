@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Parametric desk stands for the CSI boards: ESP32-S3 ("s3") and ESP32-WROOM ("wroom").
 
-Both stands hold the board upright with the antenna up and the USB connector
-free, but the boards differ enough that they are separate builders:
+Both stands hold the board upright with the USB connector free, but the boards
+differ enough that they are separate builders:
 
 * ``s3``    - 1.6 mm PCB. Two posts grip the side edges, a mast at the back
               carries the SMA bulkhead of the external whip.
@@ -49,27 +49,24 @@ S3 = dict(
     grip_depth=4.0,       # how far the fingers reach over each board face
     wall=5.0,             # post wall outside the board edge
     post_d=24.0,          # post size, front to back
-    grip_top=42.0,        # posts stop here; everything above stays free
-    plug_relief=2.0,      # finger width below the ports, so plugs clear
-    plug_relief_top=34.0, # up to here the fingers stay narrow
+    grip_top=38.0,        # posts stop here; everything above stays free
     base_margin=9.0,      # base extension beyond the posts, each side
     base_back=34.0,
     base_front=16.0,
     cable_x=(7.0, 20.94),  # opening under the USB-C ports
     cable_y=(-9.0, 18.0),
     lead_in=2.5,
-    # external antenna: right-angle whip on an SMA bulkhead
-    antenna=True,
-    ant_wall_x=13.97,
-    ant_wall_w=20.0,
-    ant_wall_t=5.0,
-    ant_wall_y=-27.0,
-    ant_wall_h=45.0,
-    ant_hole_z=40.0,
-    ant_hole_d=6.4,
-    ant_gusset_d=10.0,
-    ant_gusset_h=14.0,
-    ant_gusset_dir=1,     # web on the board side (+Y)
+    # external antenna: SMA bulkhead standing upright on a shelf behind the
+    # board.  The board sits upside down (antenna down, Type-C up), so the
+    # plugs need no relief and nothing has to clear the top of the board.
+    mast_x=13.97,          # hole axis, level with the board centre
+    mast_y=-17.5,          # hole centre, behind the board and clear of the cable cut
+    mast_hole_d=6.5,       # SMA / RP-SMA bulkhead thread is 6.35 mm
+    mast_shelf=16.0,       # shelf size, front to back and left to right
+    mast_wall_t=3.0,       # back wall under the shelf
+    mast_side_w=3.0,       # side walls that carry the shelf edges
+    mast_shelf_t=4.0,      # shelf thickness
+    mast_top=22.0,         # table to the top of the shelf
 )
 
 
@@ -101,6 +98,32 @@ def antenna_wall(p):
     return wall.union(web).cut(hole)
 
 
+def shelf_mast(p):
+    """Shelf that seats the SMA bulkhead, carried by a back and two side walls.
+
+    A shelf hanging off the back wall alone leaves a 13 mm ceiling with nothing
+    under it, and filament laid across a gap that wide is still soft enough to
+    sag.  The two side walls run to the front edge, so the underside is a 10 mm
+    bridge between them instead of a free span; the front stays open so the
+    bulkhead nut can still be slipped in from there.
+    """
+    half = p["mast_shelf"] / 2
+    x0, x1 = p["mast_x"] - half, p["mast_x"] + half
+    y_back = p["mast_y"] - half
+    y_front = p["mast_y"] + half
+    shelf_bottom = p["mast_top"] - p["mast_shelf_t"]
+
+    body = box(x0, x1, y_back, y_back + p["mast_wall_t"], 0, shelf_bottom)
+    body = body.union(box(x0, x0 + p["mast_side_w"], y_back, y_front, 0, shelf_bottom))
+    body = body.union(box(x1 - p["mast_side_w"], x1, y_back, y_front, 0, shelf_bottom))
+    body = body.union(box(x0, x1, y_back, y_front, shelf_bottom, p["mast_top"]))
+
+    hole = (cq.Workplane("XY").circle(p["mast_hole_d"] / 2)
+            .extrude(p["mast_shelf_t"] + 2)
+            .translate((p["mast_x"], p["mast_y"], shelf_bottom - 1)))
+    return body.cut(hole)
+
+
 def build_s3(p):
     slot_w = p["board_t"] + p["slot_clear"]
     w = p["board_w"]
@@ -119,13 +142,6 @@ def build_s3(p):
     body = body.cut(box(-p["width_clear"] / 2, w + p["width_clear"] / 2,
                         -slot_w / 2, slot_w / 2, SEAT_H, p["grip_top"] + 1))
 
-    # narrower fingers under the USB-C ports: a plug and its overmould need
-    # about 13 mm, which the board only has in the middle
-    for x_from, x_to in ((p["plug_relief"], p["grip_depth"] + 0.1),
-                         (w - p["grip_depth"] - 0.1, w - p["plug_relief"])):
-        body = body.cut(box(x_from, x_to, -p["post_d"], p["post_d"],
-                            -1, p["plug_relief_top"]))
-
     lead_in = (cq.Workplane("YZ")
                .polyline([(-slot_w / 2, p["grip_top"] - p["lead_in"]),
                           (slot_w / 2, p["grip_top"] - p["lead_in"]),
@@ -137,8 +153,7 @@ def build_s3(p):
     body = body.cut(box(p["cable_x"][0], p["cable_x"][1],
                         p["cable_y"][0], p["cable_y"][1], -1, BASE_T + 1))
 
-    if p["antenna"]:
-        body = body.union(antenna_wall(p))
+    body = body.union(shelf_mast(p))
 
     return body.clean()
 
@@ -165,7 +180,7 @@ WROOM = dict(
     base_margin=10.0,
     base_back=24.0,       # towards the pins
     base_front=42.0,      # behind the socket, carries the antenna wall
-    # external antenna, same bulkhead and right-angle whip as the S3
+    # external antenna: horizontal bulkhead hole in a wall behind the socket
     antenna=True,
     ant_wall_x=13.95,
     ant_wall_w=20.0,
@@ -240,8 +255,8 @@ def describe_s3(p, body):
     print("slot             %.2f mm (%.2f per side)"
           % (p["board_t"] + p["slot_clear"], p["slot_clear"] / 2))
     print("seat / board top %.1f / %.1f mm" % (SEAT_H, SEAT_H + p["board_h"]))
-    print("antenna hole     %.1f mm at x=%.1f, z=%.1f"
-          % (p["ant_hole_d"], p["ant_wall_x"], p["ant_hole_z"]))
+    print("antenna mast     hole %.1f mm at (%.1f, %.1f), shelf top %.1f mm"
+          % (p["mast_hole_d"], p["mast_x"], p["mast_y"], p["mast_top"]))
     print("envelope         %.1f x %.1f x %.1f mm" % (bb.xlen, bb.ylen, bb.zlen))
     print("valid            %s" % body.val().isValid())
 
@@ -335,10 +350,15 @@ def write_3mf(stl_path, out_path, title):
     parts += ['    </triangles>', '   </mesh>', '  </object>', ' </resources>',
               ' <build><item objectid="1"/></build>', '</model>', '']
 
+    # a fixed timestamp keeps the archive byte-identical between runs
+    stamp = (1980, 1, 1, 0, 0, 0)
     with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("[Content_Types].xml", CONTENT_TYPES)
-        zf.writestr("_rels/.rels", RELS)
-        zf.writestr("3D/3dmodel.model", "\n".join(parts))
+        for name, text in (("[Content_Types].xml", CONTENT_TYPES),
+                           ("_rels/.rels", RELS),
+                           ("3D/3dmodel.model", "\n".join(parts))):
+            info = zipfile.ZipInfo(name, stamp)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            zf.writestr(info, text)
 
 
 PROFILES = {
