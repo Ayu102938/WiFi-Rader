@@ -8,6 +8,21 @@ Wi-Fi CSI の送信機に使っている 2 種類のボードを、**アンテ�
 | ESP32-S3（27.94 × 57.15 mm、u.FL 外部アンテナ） | `s3` | `s3.stl` | `s3.3mf` | `s3-preview.png` |
 | ESP32-WROOM（27.9 × 48.2 mm、ピンヘッダ付き） | `wroom` | `wroom.stl` | `wroom.3mf` | `wroom-preview.png` |
 
+### S3 はアンテナ台（マスト）版
+
+S3 は**背面のマストに SMA バルクヘッドを立てる版**（`s3.stl`）を印刷しています。
+基板を**上下逆（基板のアンテナ側が下、Type-C が上）**にセットすると、ケーブルが
+上向きに出て扱いやすいためです。
+
+- 外部ホイップは背面のマストの棚（縦穴 Ø6.5 mm、上面 卓上 22 mm）に固定して真上に立てる
+- Type-C は上を向くので、プラグ用の逃げは不要。ポスト上端は卓上 38 mm
+- スロットは幅 +0.4 mm / 厚み +0.5 mm の初期値のまま（印刷して問題なかった値）
+
+棚は**背壁と左右の側壁**で受けています。以前は背壁（厚さ 3 mm）だけから 13 mm
+張り出していたため、サポートなしでは最初の層が垂れました。いまは左右の壁が棚の両端を
+支えるので、張り出しは壁と壁の間の **10 mm の橋渡し**になり、中央は Ø6.5 mm の穴で
+抜けています。バルクヘッドのナットは前面の開口から差し込んで締めます。
+
 `stand.py` が唯一のソースです。寸法を変えて再生成できます。
 
 **3MF はそのままスライサーに読み込めます**（Bambu Studio / OrcaSlicer / PrusaSlicer など）。
@@ -26,15 +41,23 @@ uv run --with cadquery --with cairosvg --with pillow python hardware/board-stand
 
 - ベース **55.9 × 50.0 × 4.0 mm**（角 R3）
 - 左右 2 本のポストが基板の**左右の縁を挟む**（面を覆うのは片側 4 mm ずつ）
-- ポスト上端は卓上 **42 mm**、基板上端は **75.2 mm** → **上 33 mm は完全に自由**
-- **Type-C プラグ用の逃げ**: 卓上 34 mm より下では、ポストの基板内側への張り出しを
-  **2 mm** に抑えている（上側は 4 mm で把持）。プラグの胴体は約 13 mm 幅なので、
-  二口のどちらに挿しても干渉しない
-- 基板下端は卓上 **18 mm**。USB-C 2 口にプラグを挿せる
+- ポスト上端は卓上 **38 mm**、基板上端は **75.2 mm** → **上 37 mm は完全に自由**
+- 基板下端は卓上 **18 mm**。基板は**上下逆**に入れるので USB-C 2 口は上を向く
 - ベース前中央を切り欠き、ケーブルを真下に逃がせる
-- 背面に**アンテナ用の壁**（20 × 5 × 高さ 45 mm）。卓上 **40 mm** に **Ø6.4 mm の横穴**
-- ホイップは**L 字コネクタ**なので、軸を水平にすると屈曲で**真上**に立つ（縦穴だと横向きになる）
-- バルクヘッドは基板側から差し、ナットと u.FL ケーブルも基板側。ホイップは壁の奥に立つ
+- 背面の**マスト**: 背壁 3 mm ＋ 左右の側壁 3 mm の上に棚 **16 × 16 × 4 mm**
+  （上面 卓上 22 mm）、中央に **Ø6.5 mm の縦穴**。ホイップは真上に立つ
+- 棚の下は**三方（背・左・右）で支えられ、前面は開口**。バルクヘッドのナットは
+  前面から差し込んで締める
+
+マストの寸法（`stand.py` の `mast_*`）:
+
+| 項目 | 値 |
+|---|---|
+| 棚 | 16 × 16 mm、厚さ 4 mm、上面 卓上 22 mm |
+| 穴 | Ø6.5 mm（`mast_hole_d`）。SMA ねじは 6.35 mm |
+| 背壁 / 側壁 | 3 mm / 3 mm |
+| 壁に囲まれた開口 | 幅 10 mm × 奥行 13 mm、前面開放 |
+| ナットの差し込み | 前面から棚の下へ。Ø9.2 mm のナットで干渉 0 を確認済み |
 
 寸法の要点:
 
@@ -42,7 +65,7 @@ uv run --with cadquery --with cairosvg --with pillow python hardware/board-stand
 |---|---|
 | スロット幅 | 2.10 mm（基板厚 1.6 + 0.5） |
 | スロット入り口 | 2.5 mm の面取り |
-| アンテナ穴 | Ø6.4 mm（SMA ねじ 6.35 mm）。実測が 5.3 mm なら `ant_hole_d=5.4` |
+| アンテナ穴 | Ø6.5 mm（SMA ねじ 6.35 mm）。実測が 5.3 mm なら `mast_hole_d=5.4` |
 
 ## WROOM 用（`wroom.stl`）
 
@@ -90,10 +113,11 @@ WROOM はピンヘッダで厚く、しかもヘッダが**長辺に沿ってい
 - **サポート不要**（S3 のスロットは縦溝、WROOM のソケットは開いた箱）
 - 向き: ベース板を下にしてそのままスライス
 - きつい場合は `slot_clear` / `socket_clear` を少し増やす
-- **サポート不要**: ベッド接地部を除いて、45° を超えるオーバーハングは 1.2%
-  （113 mm²、卓上 34 mm の段差のみ。橋渡しは 2 mm 幅）
+- **サポート不要**: ベッド接地部を除いて、45° を超えるオーバーハングは **97 mm²**
+  （S3 のマストの棚の下面だけ。左右の壁に挟まれた 10 mm の橋渡しで、中央は Ø6.5 の穴。
+  PrusaSlicer はこの層をブリッジとして検出し、サポートを生成しない）
 - スライサーでの実測（PrusaSlicer 2.9.7 / 220 × 220 × 250 mm ベッド / 0.4 mm ノズル /
-  0.2 mm レイヤー / 壁 3 周 / インフィル 20%）: **1 時間 51 分、17.5 cm³（PLA 約 21 g）**
+  0.2 mm レイヤー / 壁 3 周 / インフィル 20%）: S3 **1 時間 42 分、19.8 g（PLA）**
 - 3MF はオブジェクトが元の座標にあるので、開いたら **Arrange（配置 / 整列）** で
   ベッド中央へ寄せてください
 
@@ -101,11 +125,12 @@ WROOM はピンヘッダで厚く、しかもヘッダが**長辺に沿ってい
 
 **S3**
 
-1. 基板を上からスロットに差し込む（入り口は面取り付き）
+1. 基板を**上下逆**（アンテナ側が下、Type-C が上）にして、上からスロットに差し込む
+   （入り口は面取り付き）
 2. 下端が座面に当たるまで落とす
-3. USB-C ケーブルを下から差す
-4. u.FL の SMA 側を壁の横穴に手前から通し、手前側でナットを締める
-5. ホイップを奥側にねじ込み、L 字を回して真上に向ける
+3. USB-C ケーブルを上から差す
+4. u.FL の SMA 側をマストの棚の穴に上から通し、**前面の開口から**ナットを差し込んで締める
+5. ホイップを上からねじ込む
 
 **WROOM**
 
@@ -129,9 +154,12 @@ PrusaSlicer に FlashForge のプロファイルはありません。実機用�
 Parametric stands for the two CSI boards, generated from one script:
 `stand.py s3` and `stand.py wroom`.
 
-The S3 board (27.94 x 57.15 mm) is gripped by its side edges with the top 37 mm
-free, and a wall at the back carries a 6.4 mm horizontal hole for the SMA
-bulkhead of the right-angle whip. The WROOM board (27.9 x 48.2 mm) is too thick
+The S3 board (27.94 x 57.15 mm) is gripped by its side edges and sits upside
+down, antenna down and Type-C up, with the top 37 mm free. A mast at the back
+carries a 16 x 16 mm shelf 22 mm above the table with a 6.5 mm vertical hole
+for the SMA bulkhead; the shelf rests on a back wall and two side walls, so its
+only unsupported ceiling is the 10 mm bridge between them, and the bulkhead nut
+goes in through the open front. The WROOM board (27.9 x 48.2 mm) is too thick
 to grip - the pin headers run along both long edges - so its lower end drops
 into a socket that leans back 10 degrees, with the bottom edge 18 mm above the
 table and a channel through the seat for the USB cable. Both carry the same
