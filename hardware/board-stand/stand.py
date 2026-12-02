@@ -281,6 +281,65 @@ def render_preview(shape, out_path):
     Image.open(io.BytesIO(png)).transpose(Image.FLIP_TOP_BOTTOM).save(str(out_path))
 
 
+CONTENT_TYPES = """<?xml version="1.0" encoding="UTF-8"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+ <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+ <Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/>
+</Types>
+"""
+
+RELS = """<?xml version="1.0" encoding="UTF-8"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+ <Relationship Target="/3D/3dmodel.model" Id="rel0" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>
+</Relationships>
+"""
+
+
+def write_3mf(stl_path, out_path, title):
+    """Repackage a binary STL as a 3MF mesh, which slicers open directly."""
+    import struct
+    import zipfile
+    from xml.sax.saxutils import escape
+
+    data = pathlib.Path(stl_path).read_bytes()
+    count = struct.unpack("<I", data[80:84])[0]
+
+    vertices = []
+    index = {}
+    triangles = []
+    for i in range(count):
+        base = 84 + i * 50 + 12
+        ids = []
+        for v in range(3):
+            x, y, z = struct.unpack("<3f", data[base + v * 12: base + v * 12 + 12])
+            key = (round(x, 4), round(y, 4), round(z, 4))
+            if key not in index:
+                index[key] = len(vertices)
+                vertices.append(key)
+            ids.append(index[key])
+        triangles.append(tuple(ids))
+
+    parts = ['<?xml version="1.0" encoding="UTF-8"?>',
+             '<model unit="millimeter" xml:lang="en-US" '
+             'xmlns="http://schemas.microsoft.com/3dmanufacturing/core/2015/02">',
+             ' <metadata name="Title">%s</metadata>' % escape(title),
+             ' <metadata name="Application">hardware/board-stand/stand.py</metadata>',
+             ' <resources>',
+             '  <object id="1" type="model">',
+             '   <mesh>',
+             '    <vertices>']
+    parts += ['     <vertex x="%.4f" y="%.4f" z="%.4f"/>' % v for v in vertices]
+    parts += ['    </vertices>', '    <triangles>']
+    parts += ['     <triangle v1="%d" v2="%d" v3="%d"/>' % tri for tri in triangles]
+    parts += ['    </triangles>', '   </mesh>', '  </object>', ' </resources>',
+              ' <build><item objectid="1"/></build>', '</model>', '']
+
+    with zipfile.ZipFile(out_path, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", CONTENT_TYPES)
+        zf.writestr("_rels/.rels", RELS)
+        zf.writestr("3D/3dmodel.model", "\n".join(parts))
+
+
 PROFILES = {
     "s3": (S3, build_s3, describe_s3),
     "wroom": (WROOM, build_wroom, describe_wroom),
@@ -296,7 +355,8 @@ if __name__ == "__main__":
     here = pathlib.Path(__file__).resolve().parent
     body = builder(params)
     describe(params, body)
-    cq.exporters.export(body, str(here / ("%s.stl" % name)),
-                        tolerance=0.02, angularTolerance=0.2)
+    stl = here / ("%s.stl" % name)
+    cq.exporters.export(body, str(stl), tolerance=0.02, angularTolerance=0.2)
+    write_3mf(stl, here / ("%s.3mf" % name), "%s stand for the CSI boards" % name)
     render_preview(body, here / ("%s-preview.png" % name))
-    print("wrote %s.stl and %s-preview.png" % (name, name))
+    print("wrote %s.stl, %s.3mf and %s-preview.png" % (name, name, name))

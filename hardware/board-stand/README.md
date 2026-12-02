@@ -3,12 +3,17 @@
 Wi-Fi CSI の送信機に使っている 2 種類のボードを、**アンテナを上に向けて**机に
 立てるためのスタンドです。どちらも USB ケーブルを挿したまま置けます。
 
-| ボード | プロファイル | STL | プレビュー |
-|---|---|---|---|
-| ESP32-S3（27.94 × 57.15 mm、u.FL 外部アンテナ） | `s3` | `s3.stl` | `s3-preview.png` |
-| ESP32-WROOM（27.9 × 48.2 mm、ピンヘッダ付き） | `wroom` | `wroom.stl` | `wroom-preview.png` |
+| ボード | プロファイル | STL | 3MF | プレビュー |
+|---|---|---|---|---|
+| ESP32-S3（27.94 × 57.15 mm、u.FL 外部アンテナ） | `s3` | `s3.stl` | `s3.3mf` | `s3-preview.png` |
+| ESP32-WROOM（27.9 × 48.2 mm、ピンヘッダ付き） | `wroom` | `wroom.stl` | `wroom.3mf` | `wroom-preview.png` |
 
 `stand.py` が唯一のソースです。寸法を変えて再生成できます。
+
+**3MF はそのままスライサーに読み込めます**（Bambu Studio / OrcaSlicer / PrusaSlicer など）。
+中身はメッシュ＋単位（millimeter）だけで、印刷設定やサポート設定は含みません。
+スライサー側で 0.2 mm レイヤー・壁 3 周・インフィル 15〜20% を選んでください。
+底面が Z=0、ベース板を下にした向きで入っているので、回転は不要です。
 
 ```bash
 uv run --with cadquery --with cairosvg --with pillow python hardware/board-stand/stand.py s3
@@ -76,6 +81,7 @@ WROOM はピンヘッダで厚く、しかもヘッダが**長辺に沿ってい
 どちらも共通です。
 
 - 素材: PLA か PETG
+- ファイル: `.3mf`（推奨）または `.stl`
 - レイヤー: 0.2 mm、壁 3 周、インフィル 15〜20%
 - **サポート不要**（S3 のスロットは縦溝、WROOM のソケットは開いた箱）
 - 向き: ベース板を下にしてそのままスライス
