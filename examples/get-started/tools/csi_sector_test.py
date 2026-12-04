@@ -104,16 +104,28 @@ class LinkBank:
         """Transmitter MACs in a stable order."""
         return sorted(self.detectors)
 
-    def snapshot(self):
-        """Return ``[(link, score, smoothed, rssi), ...]`` for every link."""
+    def snapshot(self, ready_only=True):
+        """Return ``[(link, score, smoothed, rssi), ...]`` for every link.
+
+        A link is ready once its own sliding window is full: before that the
+        variance is still inflated by the warm-up and cannot be compared with
+        the other links.
+        """
         out = []
         for mac in self.links():
             metrics = self.latest.get(mac)
             if metrics is None or metrics['smoothed'] is None:
                 continue
+            if ready_only and metrics['window_fill'] < metrics['window_size']:
+                continue
             out.append((link_name(mac), metrics['score'],
                         metrics['smoothed'], self.last_rssi.get(mac, 0)))
         return out
+
+    def ready_links(self):
+        """Links whose window has filled, for the end-of-run summary."""
+        return [link_name(mac) for mac, metrics in sorted(self.latest.items())
+                if metrics['window_fill'] >= metrics['window_size']]
 
 
 def build_arg_parser():
@@ -145,8 +157,9 @@ def build_arg_parser():
                           'operator can step away from the link')
     rec.add_argument('--sample-interval', type=float, default=SAMPLE_INTERVAL,
                      help='seconds between recorded snapshots')
-    rec.add_argument('-w', '--window', type=int, default=300,
-                     help='packets per link in the sliding window')
+    rec.add_argument('-w', '--window', type=int, default=200,
+                     help='packets per link in the sliding window; a link is '
+                          'only recorded once its window has filled')
     rec.add_argument('--edge-skip', type=int, default=10,
                      help='subcarriers to skip at each edge (guard/DC/null)')
     rec.add_argument('--subcarriers', default=None,
@@ -200,7 +213,7 @@ def capture(ser, bank, stats, writer, out_file, label, round_no, args):
             bank.update(row, amplitude, rssi)
 
         if now >= next_sample:
-            for link, score, smoothed, rssi in bank.snapshot():
+            for link, score, smoothed, rssi in bank.snapshot(ready_only=True):
                 writer.writerow(['%.3f' % time.time(), round_no, label, link,
                                  fmt_opt(score), fmt_opt(smoothed), rssi])
             out_file.flush()
@@ -269,6 +282,9 @@ def cmd_record(args):
     print('packets per link: %s'
           % ', '.join('%s=%d' % (link_name(mac), count)
                       for mac, count in sorted(bank.packet_count.items())))
+    ready = bank.ready_links()
+    print('links with a full window: %s'
+          % (', '.join(ready) if ready else 'none -- use a longer --seconds'))
     return 0
 
 
@@ -344,28 +360,51 @@ def cmd_report(args):
               + ''.join(('%12.5f' % value) for value in vector)
               + '   ' + links[int(np.argmax(vector))])
 
+    # Links do not share a baseline - a short link reads several times lower
+    # than a long one, and the level drifts between rounds.  Dividing by the
+    # round's own ``empty`` capture gives the disturbance relative to that
+    # round, which is what the classes are about.  Without an ``empty`` label
+    # fall back to scaling each link by its overall mean.
+    baselines = {round_no: table[(round_no, 'empty')]
+                 for round_no in rounds if (round_no, 'empty') in table}
+    features = {}
+    if baselines:
+        for key, vector in table.items():
+            base = baselines.get(key[0])
+            if base is not None:
+                features[key] = vector / np.where(base > 0, base, 1.0)
+        print('\n== score relative to that round\'s empty capture ==')
+        header = 'label'.ljust(12) + 'round'.rjust(6)
+        header += ''.join(link.rjust(12) for link in links)
+        print(header)
+        for key in sorted(features):
+            print(key[1].ljust(12) + str(key[0]).rjust(6)
+                  + ''.join(('%11.2fx' % value) for value in features[key]))
+        if 'empty' not in labels:
+            print('  (no empty capture: using raw scores)')
+    else:
+        totals = np.array([np.mean([table[key][i] for key in table])
+                           for i in range(len(links))])
+        scale = np.where(totals > 0, totals, 1.0)
+        features = {key: table[key] / scale for key in table}
+
     # Leave one round out: build the class centroids from the other rounds and
-    # score this round.  Features are scaled per link so that a link with a
-    # larger absolute score cannot dominate the distance.
-    totals = np.array([np.mean([table[key][i] for key in table])
-                       for i in range(len(links))])
-    scale = np.where(totals > 0, totals, 1.0)
+    # score this round.
     true_labels, predicted = [], []
     for round_no in rounds:
-        train = [key for key in table if key[0] != round_no]
-        test = [key for key in table if key[0] == round_no]
+        train = [key for key in features if key[0] != round_no]
+        test = [key for key in features if key[0] == round_no]
         if not train or not test:
             continue
         centroids = {}
         for label in labels:
-            vectors = [table[key] / scale for key in train
-                       if key[1] == label]
+            vectors = [features[key] for key in train if key[1] == label]
             if vectors:
                 centroids[label] = np.mean(vectors, axis=0)
         for key in test:
             if not centroids:
                 continue
-            vector = table[key] / scale
+            vector = features[key]
             best = min(centroids,
                        key=lambda label: float(np.linalg.norm(
                            vector - centroids[label])))
