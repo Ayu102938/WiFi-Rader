@@ -36,7 +36,6 @@ S3 は**背面のマストに SMA バルクヘッドを立てる版**（`s3.stl`
 uv run --with cadquery --with cairosvg --with pillow python hardware/board-stand/stand.py s3
 uv run --with cadquery --with cairosvg --with pillow python hardware/board-stand/stand.py wroom
 uv run --with cadquery --with cairosvg --with pillow python hardware/board-stand/stand.py xiao
-uv run --with cadquery --with cairosvg --with pillow python hardware/board-stand/stand.py xiao-lid
 ```
 
 ## S3 用（`s3.stl`）
@@ -113,7 +112,7 @@ WROOM はピンヘッダで厚く、しかもヘッダが**長辺に沿ってい
 
 ![xiao](xiao-preview.png)
 
-RX 用の XIAO ESP32-S3（17.8 × 21.0 × 5.0 mm、本体約 2.17 g）はピンヘッダが無く底面がフラットで非常に軽いため、立て置きではなく**平置きクレードル＋上からカチッとハマるスナップフィット蓋＋垂直アンテナマスト**にしています。スタンド本体と蓋は **`xiao.stl` / `xiao.3mf` の中に同じ `Z=0` 面上へ並べて同梱**しているため、1 回のジョブでそのまま同時に印刷できます（蓋だけ再出力したい場合は `stand.py xiao-lid`）。
+RX 用の XIAO ESP32-S3（17.8 × 21.0 × 5.0 mm、本体約 2.17 g）はピンヘッダが無く底面がフラットで非常に軽いため、立て置きではなく**平置きクレードル＋上からカチッとハマるスナップフィット蓋＋垂直アンテナマスト**にしています。スタンド本体と蓋は **`xiao.stl` / `xiao.3mf` の中に同じ `Z=0` 面上へ並べて同梱**しているため、1 回のジョブでそのまま同時に印刷できます。
 
 - クレードル内寸 **18.2 × 21.4 mm**（基板 +0.4 mm）。座面を卓上 **6.5 mm**（ベース上面から +2.5 mm）に持ち上げており、USB-C プラグの胴体（厚さ約 10 mm まで）がベースに当たらず真っすぐ横へ抜ける
 - 前面は幅 **13.4 mm** でベース上面まで開口。両側のコーナーストッパー（内寸に各 2.4 mm かかる）が USB-C ケーブルの引き抜き力から基板を保持する
@@ -196,8 +195,7 @@ PrusaSlicer に FlashForge のプロファイルはありません。実機用�
 ## English
 
 Parametric stands for the CSI boards, generated from one script:
-`stand.py s3`, `stand.py wroom`, and `stand.py xiao` (plus `stand.py xiao-lid`
-for the lid alone).
+`stand.py s3`, `stand.py wroom`, and `stand.py xiao`.
 
 The S3 board (27.94 x 57.15 mm) is gripped by its side edges and sits upside
 down, antenna down and Type-C up, with the top 37 mm free. The WROOM board

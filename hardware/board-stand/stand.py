@@ -21,7 +21,6 @@ Run with CadQuery installed:
     uv run --with cadquery --with cairosvg --with pillow python stand.py s3
     uv run --with cadquery --with cairosvg --with pillow python stand.py wroom
     uv run --with cadquery --with cairosvg --with pillow python stand.py xiao
-    uv run --with cadquery --with cairosvg --with pillow python stand.py xiao-lid
 
 Each run writes ``<profile>.stl`` (print this) and ``<profile>-preview.png``
 next to the script.
@@ -383,7 +382,7 @@ def build_xiao_lid(p):
     return _extrude_xz(pts, 0.0, p["board_l"]).clean()
 
 
-def place_xiao_lid_for_print(lid, p, next_to_stand=True):
+def place_xiao_lid_for_print(lid, p):
     """Lay the lid on its roof at Z=0, arms up.
 
     Standing it on the Y=0 end put a 21 mm tall shell on a 75 mm2 rim of 1.2 mm
@@ -392,26 +391,17 @@ def place_xiao_lid_for_print(lid, p, next_to_stand=True):
     """
     placed = lid.rotate((0, 0, 0), (1, 0, 0), 180.0)
     bb = placed.val().BoundingBox()
-    if next_to_stand:
-        base_x1 = p["board_w"] + p["clear"] / 2 + p["wall_t"] + p["base_margin"]
-        dx = (base_x1 + p["lid_bed_gap"]) - bb.xmin
-        dy = (-p["base_front"] + p["base_back"]) / 2 - (bb.ymin + bb.ymax) / 2
-    else:
-        dx = -bb.xmin
-        dy = -bb.ymin
+    base_x1 = p["board_w"] + p["clear"] / 2 + p["wall_t"] + p["base_margin"]
+    dx = (base_x1 + p["lid_bed_gap"]) - bb.xmin
+    dy = (-p["base_front"] + p["base_back"]) / 2 - (bb.ymin + bb.ymax) / 2
     return placed.translate((dx, dy, -bb.zmin))
 
 
 def build_xiao(p):
     """Build the XIAO stand and snap-fit lid side-by-side flat on Z=0."""
     stand_body = build_xiao_stand(p)
-    lid_body = place_xiao_lid_for_print(build_xiao_lid(p), p, next_to_stand=True)
+    lid_body = place_xiao_lid_for_print(build_xiao_lid(p), p)
     return cq.Workplane(obj=cq.Compound.makeCompound([stand_body.val(), lid_body.val()]))
-
-
-def build_xiao_lid_only(p):
-    """Build only the XIAO snap-fit lid in print orientation on Z=0."""
-    return place_xiao_lid_for_print(build_xiao_lid(p), p, next_to_stand=False)
 
 
 # ===========================================================================
@@ -458,14 +448,6 @@ def describe_xiao(p, body):
     print("envelope         %.1f x %.1f x %.1f mm (%d solids)"
           % (bb.xlen, bb.ylen, bb.zlen, len(solids)))
     print("valid            %s" % all(s.isValid() for s in solids))
-
-
-def describe_xiao_lid(p, body):
-    """Print summary dimensions and validity for the standalone XIAO lid."""
-    bb = body.val().BoundingBox()
-    print("snap-fit lid     %.1f x %.1f x %.1f mm (print orientation)"
-          % (bb.xlen, bb.ylen, bb.zlen))
-    print("valid            %s" % body.val().isValid())
 
 
 def render_preview(shape, out_path, projection_dir=(1.3, -1.6, 0.9)):
@@ -557,7 +539,6 @@ PROFILES = {
     "s3": (S3, build_s3, describe_s3, (1.3, -1.6, 0.9)),
     "wroom": (WROOM, build_wroom, describe_wroom, (1.3, 1.6, 0.9)),
     "xiao": (XIAO, build_xiao, describe_xiao, (1.3, -1.6, 0.9)),
-    "xiao-lid": (XIAO, build_xiao_lid_only, describe_xiao_lid, (1.3, -1.6, 0.9)),
 }
 
 
