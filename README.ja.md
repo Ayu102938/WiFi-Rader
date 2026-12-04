@@ -29,6 +29,7 @@ Fork したものです。この Fork での追加・変更は[改変内容](#�
 | `csi_motion_detector.py` | CLI: 有人 / 無人 |
 | `csi_occupancy_meter.py` | CLI: 無人 / 1人 / 複数人 |
 | `csi_proximity_meter.py` | CLI: 近づいている / 遠ざかっている / 静止 |
+| `csi_sector_test.py` | 扇形配置の精度実験（送信元 MAC ごとにリンクを分け、正解ラベル付きで記録 → 精度・混同行列） |
 | `csi_web_server.py` + `web/` | 同じ検出器をブラウザで見るローカルダッシュボード |
 | `csi_data_read_parse.py`, `csi_viewer.html` | 上流の GUI / Web Serial ビューア（生波形） |
 
@@ -51,6 +52,31 @@ Web サーバも同じモジュールを import するので、検出ロジッ�
 - RSSI が **-45〜-60 dBm** 程度になる位置が目安
 - 直接波を完全に遮らない方がよい（反射波があると感度が上がる）
 - 外部 IPEX アンテナの方が PCB アンテナより性能が出やすい
+
+### 扇形配置の精度実験
+
+TX を扇形に並べると、受信側のストリームには**複数の TX が混ざって**流れてきます
+（RX は送信元 MAC を 1 パケットごとに出力します）。`csi_sector_test.py` は
+MAC ごとにリンクを分けてスコア（ゲイン正規化した振幅の分散）を出し、
+**正解ラベル付きの記録 → 精度・混同行列**までを 1 コマンドで行います。
+
+```bash
+# 記録: 空 / 左 / 中央 / 右 を 20 秒ずつ、3 ラウンド
+python examples/get-started/tools/csi_sector_test.py record \
+    -p /dev/ttyACM0 -o fan.csv \
+    --labels empty,left,center,right --seconds 20 --rounds 3
+
+# 解析: ラウンドを 1 つ抜いて残りで重心を作り、抜いたラウンドで採点
+python examples/get-started/tools/csi_sector_test.py report fan.csv
+```
+
+- ラベルは自由。角度で測るなら `--labels -45,-30,0,30,45`
+- 1 行 = 1 リンク × `--sample-interval` 秒。生 CSI を保存しないので 1 実験で数 MB
+- `report` は **leave-one-round-out**（1 ラウンドを抜いて学習し、そのラウンドで評価）
+  なので、同じ位置を複数ラウンド測るほど数字が信用できます。**1 ラウンドだけでは
+  精度が出ません**（`--rounds 2` 以上）
+- TX が 2 台だけでも、`empty` / 左右の判定までは測れます（中央は両方のリンクが
+  同時に乱れるので、3 台そろってから本領が出ます）
 
 ## 必要なソフトウェア
 
