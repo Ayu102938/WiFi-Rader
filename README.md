@@ -30,6 +30,7 @@ This repository is a fork of [espressif/esp-csi](https://github.com/espressif/es
 | `csi_motion_detector.py` | CLI: occupied / empty |
 | `csi_occupancy_meter.py` | CLI: empty / one person / several people |
 | `csi_proximity_meter.py` | CLI: approaching / receding / still |
+| `csi_sector_test.py` | Fan-setup accuracy run: splits the stream per transmitter MAC, records labeled captures, reports accuracy and a confusion matrix |
 | `csi_web_server.py` + `web/` | Local dashboard that runs the same detectors in a browser |
 | `csi_data_read_parse.py`, `csi_viewer.html` | Upstream GUI and browser CSI viewers (raw waveforms) |
 
