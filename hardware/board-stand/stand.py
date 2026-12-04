@@ -1,20 +1,27 @@
 #!/usr/bin/env python3
-"""Parametric desk stands for the CSI boards: ESP32-S3 ("s3") and ESP32-WROOM ("wroom").
+"""Parametric desk stands for the CSI boards: ESP32-S3 ("s3"), ESP32-WROOM ("wroom"), and XIAO ESP32-S3 ("xiao").
 
-Both stands hold the board upright with the USB connector free, but the boards
-differ enough that they are separate builders:
+All stands leave the USB connector free and carry the SMA bulkhead mast for
+the external whip, but the boards differ enough that they are separate builders:
 
 * ``s3``    - 1.6 mm PCB. Two posts grip the side edges, a mast at the back
               carries the SMA bulkhead of the external whip.
 * ``wroom`` - pin headers make it ~21 mm thick, and the headers run along both
               long edges, so nothing can grip the edges. A socket takes the
               lower end of the board and the whole socket leans back 10 degrees,
-              which keeps it stable without touching the pins.
+              which keeps it stable without touching the pins. A mast at the back
+              carries the SMA bulkhead of the external whip, same as ``s3``.
+* ``xiao``  - 17.8 x 21.0 x 5.0 mm flat-bottom RX board. A horizontal cradle
+              seats the board with front corner stops, cutouts for USB-C and
+              the u.FL coax, a matching snap-fit lid (printed on end next to
+              the stand), and the same SMA mast behind it.
 
 Run with CadQuery installed:
 
     uv run --with cadquery --with cairosvg --with pillow python stand.py s3
     uv run --with cadquery --with cairosvg --with pillow python stand.py wroom
+    uv run --with cadquery --with cairosvg --with pillow python stand.py xiao
+    uv run --with cadquery --with cairosvg --with pillow python stand.py xiao-lid
 
 Each run writes ``<profile>.stl`` (print this) and ``<profile>-preview.png``
 next to the script.
@@ -70,53 +77,30 @@ S3 = dict(
 )
 
 
-def antenna_wall(p):
-    """Vertical wall with a horizontal SMA bulkhead hole, plus a reinforcing web.
-
-    The whip has a right-angle base, so the hole must be horizontal for the
-    elbow to turn it upright.  ``ant_gusset_dir`` says which side of the wall
-    faces the board; the web goes there.
-    """
-    y0 = p["ant_wall_y"] - p["ant_wall_t"] / 2
-    y1 = p["ant_wall_y"] + p["ant_wall_t"] / 2
-    wall = box(p["ant_wall_x"] - p["ant_wall_w"] / 2, p["ant_wall_x"] + p["ant_wall_w"] / 2,
-               y0, y1, 0, p["ant_wall_h"])
-
-    face = y1 if p["ant_gusset_dir"] > 0 else y0
-    web = (cq.Workplane("YZ")
-           .polyline([(face, 0),
-                      (face + p["ant_gusset_dir"] * p["ant_gusset_d"], 0),
-                      (face, p["ant_gusset_h"])])
-           .close().extrude(p["ant_wall_w"])
-           .translate((p["ant_wall_x"] - p["ant_wall_w"] / 2, 0, 0)))
-
-    hole = cq.Workplane(obj=cq.Solid.makeCylinder(
-        p["ant_hole_d"] / 2, p["ant_wall_t"] + 2,
-        cq.Vector(p["ant_wall_x"], y0 - 1, p["ant_hole_z"]),
-        cq.Vector(0, 1, 0)))
-
-    return wall.union(web).cut(hole)
-
-
 def shelf_mast(p):
-    """Shelf that seats the SMA bulkhead, carried by a back and two side walls.
+    """Shelf that seats the SMA bulkhead, carried by three walls.
 
-    A shelf hanging off the back wall alone leaves a 13 mm ceiling with nothing
+    A shelf hanging off one wall alone leaves a 13 mm ceiling with nothing
     under it, and filament laid across a gap that wide is still soft enough to
-    sag.  The two side walls run to the front edge, so the underside is a 10 mm
-    bridge between them instead of a free span; the front stays open so the
-    bulkhead nut can still be slipped in from there.
+    sag.  The two side walls run to the open edge, so the underside is a 10 mm
+    bridge between them instead of a free span.  ``mast_open_dir`` chooses
+    which Y face stays open toward the board/socket (+1 for +Y, -1 for -Y) so
+    the bulkhead nut can still be slipped in from there.
     """
     half = p["mast_shelf"] / 2
     x0, x1 = p["mast_x"] - half, p["mast_x"] + half
-    y_back = p["mast_y"] - half
-    y_front = p["mast_y"] + half
+    y0, y1 = p["mast_y"] - half, p["mast_y"] + half
     shelf_bottom = p["mast_top"] - p["mast_shelf_t"]
 
-    body = box(x0, x1, y_back, y_back + p["mast_wall_t"], 0, shelf_bottom)
-    body = body.union(box(x0, x0 + p["mast_side_w"], y_back, y_front, 0, shelf_bottom))
-    body = body.union(box(x1 - p["mast_side_w"], x1, y_back, y_front, 0, shelf_bottom))
-    body = body.union(box(x0, x1, y_back, y_front, shelf_bottom, p["mast_top"]))
+    if p.get("mast_open_dir", 1) > 0:
+        wall = box(x0, x1, y0, y0 + p["mast_wall_t"], 0, shelf_bottom)
+    else:
+        wall = box(x0, x1, y1 - p["mast_wall_t"], y1, 0, shelf_bottom)
+
+    body = wall
+    body = body.union(box(x0, x0 + p["mast_side_w"], y0, y1, 0, shelf_bottom))
+    body = body.union(box(x1 - p["mast_side_w"], x1, y0, y1, 0, shelf_bottom))
+    body = body.union(box(x0, x1, y0, y1, shelf_bottom, p["mast_top"]))
 
     hole = (cq.Workplane("XY").circle(p["mast_hole_d"] / 2)
             .extrude(p["mast_shelf_t"] + 2)
@@ -179,19 +163,19 @@ WROOM = dict(
     cable_cut_y=4.0,        # base is open under the power connector too
     base_margin=10.0,
     base_back=24.0,       # towards the pins
-    base_front=42.0,      # behind the socket, carries the antenna wall
-    # external antenna: horizontal bulkhead hole in a wall behind the socket
-    antenna=True,
-    ant_wall_x=13.95,
-    ant_wall_w=20.0,
-    ant_wall_t=5.0,
-    ant_wall_y=32.5,      # clear of the leaning socket
-    ant_wall_h=45.0,
-    ant_hole_z=40.0,
-    ant_hole_d=6.4,
-    ant_gusset_d=10.0,
-    ant_gusset_h=14.0,
-    ant_gusset_dir=-1,    # web on the board side (-Y)
+    base_front=42.0,      # behind the socket, carries the antenna mast
+    # external antenna: same upright SMA bulkhead shelf as S3, placed behind
+    # the leaning socket with its open face pointing toward the socket (-Y) so
+    # the bulkhead nut can be slipped in and tightened from the board side.
+    mast_x=13.95,          # hole axis, level with the board centre
+    mast_y=32.0,           # hole centre, clear of the leaning socket and board
+    mast_hole_d=6.5,       # SMA / RP-SMA bulkhead thread is 6.35 mm
+    mast_shelf=16.0,       # shelf size, front to back and left to right
+    mast_wall_t=3.0,       # outer back wall (+Y)
+    mast_side_w=3.0,       # side walls that carry the shelf edges
+    mast_shelf_t=4.0,      # shelf thickness
+    mast_top=22.0,         # table to the top of the shelf
+    mast_open_dir=-1,      # open face points toward the socket (-Y)
 )
 
 
@@ -242,10 +226,192 @@ def build_wroom(p):
     body = body.cut(box(base_x0 - 10, base_x1 + 10, -p["base_back"] - 10,
                         p["base_front"] + 10, -10, 0))
 
-    if p["antenna"]:
-        body = body.union(antenna_wall(p))
+    body = body.union(shelf_mast(p))
 
     return body.clean()
+
+
+# ===========================================================================
+# Seeed Studio XIAO ESP32-S3 (RX board, flat bottom, no pin headers)
+# ===========================================================================
+XIAO = dict(
+    board_w=17.8,          # width (per Seeed datasheet v1.0)
+    board_l=21.0,          # length from USB-C edge to u.FL edge
+    board_h=5.0,           # total height with components
+    clear=0.40,            # total pocket clearance (0.20 mm per side)
+    wall_t=3.0,            # side wall thickness
+    front_t=2.0,           # front corner stops (USB-C side)
+    back_t=3.0,            # rear cradle wall
+    seat_z=6.5,            # board floor height above table (clears USB-C plug)
+    cradle_top=12.5,       # top of cradle side walls (6.0 mm headroom above seat)
+    back_lip_h=1.5,        # full-width rear stop height above seat_z
+    usb_cut_w=13.4,        # front cutout width for USB-C plug overmold
+    ufl_cut_w=14.0,        # rear upper cutout width for u.FL connector & coax
+    eject_hole_d=8.0,      # bottom push-out hole diameter
+    # snap-fit lid: printed upright on its flat Y=0 face next to the stand so
+    # filament strands wrap continuously around the U-clip in the XY plane.
+    lid_t=2.0,             # lid roof thickness (assembled top Z = 14.5 mm)
+    lid_gap=0.20,          # clearance between cradle outer walls and lid arms
+    lid_arm_t=1.20,        # spring arm thickness
+    lid_hook=0.60,         # hook engagement overlap into cradle side groove
+    lid_groove_d=0.80,     # depth of 45-deg side catch groove in cradle walls
+    lid_groove_z=4.8,      # bottom Z of cradle catch groove
+    lid_flare=0.60,        # outward thumbnail release flare at bottom of arms
+    lid_bed_gap=8.0,       # spacing between stand and lid on the print plate
+    base_margin=9.0,       # base extension beyond cradle side walls
+    base_front=6.0,        # base extension ahead of Y=0
+    base_back=62.0,        # base extension to +Y, carrying the antenna mast
+    # external antenna: same upright SMA bulkhead shelf as S3/WROOM, placed
+    # behind the cradle with its open face pointing toward the cradle (-Y).
+    mast_x=8.9,            # hole axis, centred on the board width
+    mast_y=50.0,           # hole centre, ~30 mm from u.FL so a 3 cm coax runs straight
+    mast_hole_d=6.5,       # SMA / RP-SMA bulkhead thread is 6.35 mm
+    mast_shelf=16.0,       # shelf size, front to back and left to right
+    mast_wall_t=3.0,       # outer back wall (+Y)
+    mast_side_w=3.0,       # side walls that carry the shelf edges
+    mast_shelf_t=4.0,      # shelf thickness
+    mast_top=22.0,         # table to the top of the shelf
+    mast_open_dir=-1,      # open face points toward the XIAO cradle (-Y)
+)
+
+
+def _extrude_xz(pts, y_start, y_end):
+    """Extrude a closed 2D (x, z) polyline across Y in [y_start, y_end]."""
+    return (cq.Workplane("XZ", origin=(0, y_end, 0))
+            .polyline(pts)
+            .close()
+            .extrude(y_end - y_start))
+
+
+def build_xiao_stand(p):
+    """Build the horizontal drop-in cradle and vertical antenna mast for XIAO."""
+    cx = p["board_w"] / 2
+    x0, x1 = -p["clear"] / 2, p["board_w"] + p["clear"] / 2
+    y0, y1 = -p["clear"] / 2, p["board_l"] + p["clear"] / 2
+    outer_x0, outer_x1 = x0 - p["wall_t"], x1 + p["wall_t"]
+    outer_y0, outer_y1 = y0 - p["front_t"], y1 + p["back_t"]
+    post_top = p["cradle_top"] + p["lid_t"]
+
+    base_x0 = outer_x0 - p["base_margin"]
+    base_x1 = outer_x1 + p["base_margin"]
+    base = (cq.Workplane("XY")
+            .box(base_x1 - base_x0, p["base_front"] + p["base_back"], BASE_T, centered=False)
+            .translate((base_x0, -p["base_front"], 0))
+            .edges("|Z").fillet(3.0))
+
+    cradle = box(outer_x0, outer_x1, outer_y0, outer_y1, 0, post_top)
+    # Cut the lid bay above the side walls between the front & back corner posts.
+    cradle = cradle.cut(box(outer_x0 - 1, outer_x1 + 1, y0, y1, p["cradle_top"], post_top + 1))
+    cradle = cradle.cut(box(x0, x1, y0, y1, p["seat_z"], post_top + 1))
+    # Cut the USB-C opening down through -1 before unioning base to avoid a
+    # coplanar boolean boundary at Z = BASE_T.
+    cradle = cradle.cut(box(cx - p["usb_cut_w"] / 2, cx + p["usb_cut_w"] / 2,
+                            outer_y0 - 1, y0, -1, post_top + 1))
+    cradle = cradle.cut(box(cx - p["ufl_cut_w"] / 2, cx + p["ufl_cut_w"] / 2,
+                            y1, outer_y1 + 1, p["seat_z"] + p["back_lip_h"], post_top + 1))
+
+    # 45-deg side catch grooves and top-outer lead-in chamfers (support-free).
+    gz0 = p["lid_groove_z"]
+    gd = p["lid_groove_d"]
+    gz1 = gz0 + gd
+    gz2 = gz1 + gd
+    ch = 0.60
+    for wall_x, sign in ((outer_x0, -1), (outer_x1, 1)):
+        groove = _extrude_xz([
+            (wall_x + sign * 1.0, gz0),
+            (wall_x - sign * gd, gz0),
+            (wall_x - sign * gd, gz1),
+            (wall_x, gz2),
+            (wall_x + sign * 1.0, gz2),
+        ], y0, y1)
+        chamfer = _extrude_xz([
+            (wall_x - sign * ch, p["cradle_top"]),
+            (wall_x, p["cradle_top"] - ch),
+            (wall_x + sign * 1.0, p["cradle_top"] - ch),
+            (wall_x + sign * 1.0, p["cradle_top"] + 1.0),
+            (wall_x - sign * ch, p["cradle_top"] + 1.0),
+        ], y0, y1)
+        cradle = cradle.cut(groove).cut(chamfer)
+
+    body = base.union(cradle).union(shelf_mast(p))
+    eject = (cq.Workplane("XY").circle(p["eject_hole_d"] / 2)
+             .extrude(p["seat_z"] + 2)
+             .translate((cx, p["board_l"] / 2, -1)))
+    body = body.cut(eject)
+
+    return body.clean()
+
+
+def build_xiao_lid(p):
+    """Build the snap-fit U-clip lid in assembled coordinates (Y in [0, board_l])."""
+    cx = p["board_w"] / 2
+    outer_x1 = p["board_w"] + p["clear"] / 2 + p["wall_t"]
+    post_top = p["cradle_top"] + p["lid_t"]
+
+    arm_in = outer_x1 + p["lid_gap"]
+    arm_out = arm_in + p["lid_arm_t"]
+    hook_tip = outer_x1 - p["lid_hook"]
+    flare_out = arm_out + p["lid_flare"]
+
+    gz0 = p["lid_groove_z"]
+    gd = p["lid_groove_d"]
+    gz1 = gz0 + gd
+    gz2 = gz1 + gd
+    z_tip_bot = gz1 - 0.40
+    z_arm_bot = gz0 - 0.20
+    ch = 0.60
+
+    right_pts = [
+        (cx, post_top),
+        (arm_out - ch, post_top),
+        (arm_out, post_top - ch),
+        (arm_out, gz1),
+        (flare_out, gz1 - p["lid_flare"]),
+        (flare_out, z_arm_bot),
+        (arm_in, z_arm_bot),
+        (arm_in, gz0),
+        (hook_tip, z_tip_bot),
+        (hook_tip, gz1),
+        (arm_in, gz2),
+        (arm_in, p["cradle_top"] - ch),
+        (arm_in - ch, p["cradle_top"]),
+        (cx, p["cradle_top"]),
+    ]
+    pts = (right_pts
+           + [(2 * cx - x, z) for x, z in reversed(right_pts[1:-1])])
+
+    return _extrude_xz(pts, 0.0, p["board_l"]).clean()
+
+
+def place_xiao_lid_for_print(lid, p, next_to_stand=True):
+    """Lay the lid on its roof at Z=0, arms up.
+
+    Standing it on the Y=0 end put a 21 mm tall shell on a 75 mm2 rim of 1.2 mm
+    wall; that print came out wrecked.  On its roof the same part sits flat on
+    ~590 mm2 and is only 9.9 mm tall, so it neither wobbles nor gets knocked.
+    """
+    placed = lid.rotate((0, 0, 0), (1, 0, 0), 180.0)
+    bb = placed.val().BoundingBox()
+    if next_to_stand:
+        base_x1 = p["board_w"] + p["clear"] / 2 + p["wall_t"] + p["base_margin"]
+        dx = (base_x1 + p["lid_bed_gap"]) - bb.xmin
+        dy = (-p["base_front"] + p["base_back"]) / 2 - (bb.ymin + bb.ymax) / 2
+    else:
+        dx = -bb.xmin
+        dy = -bb.ymin
+    return placed.translate((dx, dy, -bb.zmin))
+
+
+def build_xiao(p):
+    """Build the XIAO stand and snap-fit lid side-by-side flat on Z=0."""
+    stand_body = build_xiao_stand(p)
+    lid_body = place_xiao_lid_for_print(build_xiao_lid(p), p, next_to_stand=True)
+    return cq.Workplane(obj=cq.Compound.makeCompound([stand_body.val(), lid_body.val()]))
+
+
+def build_xiao_lid_only(p):
+    """Build only the XIAO snap-fit lid in print orientation on Z=0."""
+    return place_xiao_lid_for_print(build_xiao_lid(p), p, next_to_stand=False)
 
 
 # ===========================================================================
@@ -270,13 +436,39 @@ def describe_wroom(p, body):
                                                thick + p["socket_clear"]))
     print("seat / board top %.1f / %.1f mm" % (SEAT_H, SEAT_H + p["board_h"]))
     print("lean             %.0f deg back" % p["lean"])
-    print("antenna hole     %.1f mm at x=%.1f, y=%.1f, z=%.1f"
-          % (p["ant_hole_d"], p["ant_wall_x"], p["ant_wall_y"], p["ant_hole_z"]))
+    print("antenna mast     hole %.1f mm at (%.1f, %.1f), shelf top %.1f mm"
+          % (p["mast_hole_d"], p["mast_x"], p["mast_y"], p["mast_top"]))
     print("envelope         %.1f x %.1f x %.1f mm" % (bb.xlen, bb.ylen, bb.zlen))
     print("valid            %s" % body.val().isValid())
 
 
-def render_preview(shape, out_path):
+def describe_xiao(p, body):
+    """Print summary dimensions and validity for the XIAO stand + lid."""
+    bb = body.val().BoundingBox()
+    solids = body.solids().vals()
+    lid_w = p["board_w"] + p["clear"] + 2 * (p["wall_t"] + p["lid_gap"] + p["lid_arm_t"] + p["lid_flare"])
+    lid_h = p["cradle_top"] + p["lid_t"] - (p["lid_groove_z"] - 0.20)
+    print("board            %.2f x %.2f x %.2f mm" % (p["board_w"], p["board_l"], p["board_h"]))
+    print("pocket interior  %.2f x %.2f mm" % (p["board_w"] + p["clear"], p["board_l"] + p["clear"]))
+    print("seat / cradle    %.1f / %.1f mm (lid top %.1f mm)"
+          % (p["seat_z"], p["cradle_top"], p["cradle_top"] + p["lid_t"]))
+    print("snap-fit lid     %.1f x %.1f x %.1f mm (assembled)" % (lid_w, p["board_l"], lid_h))
+    print("antenna mast     hole %.1f mm at (%.1f, %.1f), shelf top %.1f mm"
+          % (p["mast_hole_d"], p["mast_x"], p["mast_y"], p["mast_top"]))
+    print("envelope         %.1f x %.1f x %.1f mm (%d solids)"
+          % (bb.xlen, bb.ylen, bb.zlen, len(solids)))
+    print("valid            %s" % all(s.isValid() for s in solids))
+
+
+def describe_xiao_lid(p, body):
+    """Print summary dimensions and validity for the standalone XIAO lid."""
+    bb = body.val().BoundingBox()
+    print("snap-fit lid     %.1f x %.1f x %.1f mm (print orientation)"
+          % (bb.xlen, bb.ylen, bb.zlen))
+    print("valid            %s" % body.val().isValid())
+
+
+def render_preview(shape, out_path, projection_dir=(1.3, -1.6, 0.9)):
     """Isometric line drawing next to the STL (needs cairosvg + pillow)."""
     try:
         import io
@@ -287,7 +479,7 @@ def render_preview(shape, out_path):
         return
     svg = cq.exporters.getSVG(shape.val(), opts={
         "width": 900, "height": 700,
-        "projectionDir": (1.3, -1.6, 0.9),
+        "projectionDir": projection_dir,
         "showAxes": False, "showHidden": False,
         "strokeWidth": 0.5, "strokeColor": (30, 30, 30),
         "marginLeft": 20, "marginTop": 20,
@@ -362,8 +554,10 @@ def write_3mf(stl_path, out_path, title):
 
 
 PROFILES = {
-    "s3": (S3, build_s3, describe_s3),
-    "wroom": (WROOM, build_wroom, describe_wroom),
+    "s3": (S3, build_s3, describe_s3, (1.3, -1.6, 0.9)),
+    "wroom": (WROOM, build_wroom, describe_wroom, (1.3, 1.6, 0.9)),
+    "xiao": (XIAO, build_xiao, describe_xiao, (1.3, -1.6, 0.9)),
+    "xiao-lid": (XIAO, build_xiao_lid_only, describe_xiao_lid, (1.3, -1.6, 0.9)),
 }
 
 
@@ -372,12 +566,12 @@ if __name__ == "__main__":
     if name not in PROFILES:
         raise SystemExit("usage: stand.py [%s]" % "|".join(PROFILES))
 
-    params, builder, describe = PROFILES[name]
+    params, builder, describe, projection_dir = PROFILES[name]
     here = pathlib.Path(__file__).resolve().parent
     body = builder(params)
     describe(params, body)
     stl = here / ("%s.stl" % name)
     cq.exporters.export(body, str(stl), tolerance=0.02, angularTolerance=0.2)
     write_3mf(stl, here / ("%s.3mf" % name), "%s stand for the CSI boards" % name)
-    render_preview(body, here / ("%s-preview.png" % name))
+    render_preview(body, here / ("%s-preview.png" % name), projection_dir=projection_dir)
     print("wrote %s.stl, %s.3mf and %s-preview.png" % (name, name, name))
