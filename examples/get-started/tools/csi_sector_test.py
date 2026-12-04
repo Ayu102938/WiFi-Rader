@@ -472,22 +472,26 @@ def cmd_report(args):
 
     print_table('mean %s per link' % args.metric, table, links)
 
-    # The static metric is already measured against the empty-room
-    # fingerprint.  The others still carry the round's own level, so subtract
-    # the baseline label of the same round.
+    # Every link has its own floor - both the motion score and the
+    # fingerprint distance read several times higher on one link than on the
+    # other even with nobody in the room - so subtract what that link showed
+    # during the same round's baseline capture.
     features = dict(table)
-    if args.metric != 'static':
-        baselines = {round_no: table[(round_no, args.baseline_label)]
-                     for round_no in rounds
-                     if (round_no, args.baseline_label) in table}
-        if baselines:
-            features = {key: vector - baselines[key[0]]
-                        for key, vector in table.items() if key[0] in baselines}
-            print_table('minus the round\'s %s capture' % args.baseline_label,
-                        features, links)
-        else:
-            print('  (no %s capture: using raw values as they are)'
-                  % args.baseline_label)
+    baselines = {round_no: table[(round_no, args.baseline_label)]
+                 for round_no in rounds
+                 if (round_no, args.baseline_label) in table}
+    if baselines:
+        features = {key: vector - baselines[key[0]]
+                    for key, vector in table.items() if key[0] in baselines}
+        print_table('minus the round\'s %s capture (per-link floor removed)'
+                    % args.baseline_label, features, links)
+        if args.metric == 'static':
+            print('  (空室のノイズ床を差し引いた値。ノイズ床は %.4f / %.4f 程度)'
+                  % tuple(np.mean([baselines[r] for r in sorted(baselines)],
+                                  axis=0)))
+    else:
+        print('  (no %s capture: using raw values as they are)'
+              % args.baseline_label)
 
     # Leave one round out: build the class centroids from the other rounds and
     # score this round.
