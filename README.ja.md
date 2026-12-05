@@ -6,6 +6,8 @@ ESP32 を 2 台（送信 TX / 受信 RX）使った Wi-Fi CSI センシングの
 2 台の間を人が通ると無線チャネルが乱れるので、その変化から **在否・混雑度・接近方向**
 を推定します。
 
+TX 3 台・RX 1 台で「人のゾーン」を出すまでの記録は [docs/booth-notes.ja.md](docs/booth-notes.ja.md) にまとめています。
+
 本リポジトリは [espressif/esp-csi](https://github.com/espressif/esp-csi)（Apache License 2.0）を
 Fork したものです。この Fork での追加・変更は[改変内容](#改変内容)にまとめています。
 
