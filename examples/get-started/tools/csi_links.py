@@ -62,6 +62,7 @@ class LinkState:
         self.metrics = None
         self.rssi = 0
         self.packets = 0
+        self.last_seen = 0.0
         self.samples = deque()      # (time, smoothed score)
         self.baseline = 0.0
         self.level = 0.0
@@ -79,7 +80,8 @@ class LinkTracker:
     """One motion score per link plus the sector they point at."""
 
     def __init__(self, window=200, edge_skip=10, subcarriers=None,
-                 baseline_seconds=60.0, threshold=3.0, margin=1.3, hold=60):
+                 baseline_seconds=60.0, threshold=3.0, margin=1.3, hold=90,
+                 stale_seconds=5.0):
         self.window = window
         self.edge_skip = edge_skip
         self.subcarriers = subcarriers
@@ -87,6 +89,11 @@ class LinkTracker:
         self.threshold = threshold
         self.margin = margin
         self.hold = hold
+        self.stale_seconds = stale_seconds
+        # One link can sit next to a corridor or a working area and see real
+        # motion all day.  Its own spread does not catch that, because the
+        # activity is bursty rather than Gaussian, so it gets its own limit.
+        self.thresholds = {}       # link name -> threshold override
         self.states = {}
         self.sector = SECTOR_EMPTY
         self.sector_since = time.time()
@@ -111,6 +118,7 @@ class LinkTracker:
         state.metrics = metrics
         state.rssi = rssi
         state.packets += 1
+        state.last_seen = now
         smoothed = metrics['smoothed']
         if smoothed is None:
             return metrics
@@ -139,15 +147,28 @@ class LinkTracker:
 
     def _decide(self):
         """Pick the sector, with a dominant link and a hold time."""
-        ranked = sorted(self.states.values(), key=lambda s: s.z, reverse=True)
+        # A transmitter that stopped sending must not freeze a zone: leave it
+        # out of the decision until it comes back.
+        now = time.time()
+        ranked = sorted((state for state in self.states.values()
+                         if now - state.last_seen <= self.stale_seconds),
+                        key=lambda s: s.z, reverse=True)
         if not ranked:
+            self._candidate = SECTOR_EMPTY
+            if self.sector != SECTOR_EMPTY:
+                self._streak += 1
+                if self._streak >= self.hold:
+                    self.sector = SECTOR_EMPTY
+                    self.sector_since = now
             return
         best = ranked[0]
         runner = ranked[1] if len(ranked) > 1 else None
 
-        if best.z < self.threshold:
+        limit = self.thresholds.get(best.name, self.threshold)
+        if best.z < limit:
             target = SECTOR_EMPTY
-        elif (runner is not None and runner.z >= self.threshold
+        elif (runner is not None
+              and runner.z >= self.thresholds.get(runner.name, self.threshold)
               and best.z < runner.z * self.margin):
             # Two links are disturbed about equally and both are above the
             # threshold: the person is between them.  No single link can name
@@ -172,6 +193,7 @@ class LinkTracker:
             metrics = state.metrics or {}
             links.append({
                 'name': state.name,
+                'alive': (time.time() - state.last_seen) <= self.stale_seconds,
                 'level': round(state.level, 5),
                 'z': round(state.z, 2),
                 'scale': round(state.scale, 5),
@@ -188,5 +210,6 @@ class LinkTracker:
             'confidence': (round(max(scores) / total, 3)
                            if self.sector and total > 0 else 0.0),
             'threshold': self.threshold,
+            'thresholds': dict(self.thresholds),
             'since': round(time.time() - self.sector_since, 1),
         }

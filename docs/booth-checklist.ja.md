@@ -16,12 +16,13 @@ TX 3 台・RX 1 台で「人のゾーン」を表示する。詳細は
 
 ```bash
 cd ~/Projects/WiFi-Rader/examples/get-started/tools
-LINK_THRESHOLD="00:01=6" ./run_booth.sh
+./run_booth.sh
 ```
 
 - 画面: `http://<PC の IP>:8000/zone.html?labels=左,中央,右`
 - 落ちても 3 秒後に自動で再起動する
 - しきい値を変えて起動し直すなら `THRESHOLD=4 ./run_booth.sh`
+- 特定のリンクだけ厳しくするなら `LINK_THRESHOLD="00:01=6" ./run_booth.sh`（緊急用）
 
 ## 配置
 
