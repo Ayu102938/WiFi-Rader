@@ -11,11 +11,13 @@
     color-scheme: light dark;
     --bg: #f6f7f9; --panel: #ffffff; --ink: #16181d; --muted: #5c6472;
     --line: #dde1e7; --accent: #2f6df6; --idle: #8a93a3; --warm: #e08b2f;
+    --c1: #2f6df6; --c2: #e08b2f; --c3: #2fa36b;
   }
   @media (prefers-color-scheme: dark) {
     :root {
       --bg: #101216; --panel: #171a20; --ink: #eef1f6; --muted: #9aa3b2;
       --line: #2a2f38; --accent: #6f9dff; --idle: #6b7482; --warm: #e0a45f;
+      --c1: #6f9dff; --c2: #e0a45f; --c3: #4fd39a;
     }
   }
   * { box-sizing: border-box; }
@@ -36,17 +38,26 @@
   .badge.live { color: var(--accent); border-color: var(--accent); }
   .badge.dead { color: #d1435b; border-color: #d1435b; }
   main {
-    flex: 1; display: grid; gap: 16px; padding: 18px 26px 22px;
-    grid-template-columns: minmax(280px, 340px) 1fr;
-    grid-template-rows: auto 1fr;
+    flex: 1; min-height: 0; display: grid; gap: 16px; padding: 18px 26px 18px;
+    grid-template-columns: minmax(300px, 380px) 1fr;
+    grid-template-rows: auto minmax(180px, 1fr);
   }
   .stage {
     grid-row: 1 / span 2; display: flex; flex-direction: column;
-    gap: 6px; align-items: center; justify-content: flex-start;
+    gap: 8px; align-items: center; justify-content: center; text-align: center;
     background: var(--panel); border: 1px solid var(--line);
-    border-radius: 16px; padding: 14px 14px 10px;
+    border-radius: 16px; padding: 16px;
   }
-  .stage svg { width: 100%; height: auto; max-height: 260px; }
+  .stage svg { width: 100%; height: auto; max-height: 300px; }
+  .combined {
+    grid-column: 2; grid-row: 2; display: flex; flex-direction: column;
+    gap: 8px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 16px; padding: 14px 16px; min-height: 0;
+  }
+  .combined h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .combined canvas { flex: 1; width: 100%; min-height: 0; display: block; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
   .state {
     font-size: clamp(34px, 6vw, 68px); font-weight: 700; line-height: 1.05;
     transition: color .2s ease; text-align: center;
@@ -103,6 +114,11 @@
     <p class="sub" id="sub">しばらくお待ちください（各リンクの基準値を計測中）</p>
   </section>
   <section class="zones" id="zones" aria-label="リンクごとの乱れ"></section>
+  <section class="combined">
+    <h2>3 本のリンクのスコア（直近 60 秒）</h2>
+    <canvas id="combined"></canvas>
+    <div class="legend" id="legend"></div>
+  </section>
 </main>
 <footer>
   <span id="threshold">—</span>

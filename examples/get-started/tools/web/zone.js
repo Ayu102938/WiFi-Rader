@@ -23,6 +23,11 @@ const labels = (params.get('labels') || '')
 const centerLabel = params.get('center') || '中央';
 
 const HISTORY_POINTS = 300;      // 60 s at 5 fps
+const LINK_COLORS = ['--c1', '--c2', '--c3', '--c4'];
+const combinedCanvas = document.getElementById('combined');
+const combinedCtx = combinedCanvas.getContext('2d');
+const legendEl = document.getElementById('legend');
+let legendKey = '';
 const RENDER_MS = 200;
 
 const cards = new Map();          // link name -> {card, trace, wave, history}
@@ -138,13 +143,29 @@ function ensureCard(name, index) {
   return entry;
 }
 
+function css(name) {
+  return getComputedStyle(document.documentElement)
+    .getPropertyValue(name).trim();
+}
+
+function fitCanvas(canvas) {
+  const dpr = window.devicePixelRatio || 1;
+  const width = Math.max(1, Math.round(canvas.clientWidth * dpr));
+  const height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+  }
+  return dpr;
+}
+
 function drawTrace(ctx, history, threshold) {
+  fitCanvas(ctx.canvas);
   const { width, height } = ctx.canvas;
   ctx.clearRect(0, 0, width, height);
   const max = Math.max(threshold * 2, ...history, 1);
   // threshold line
-  ctx.strokeStyle = getComputedStyle(document.documentElement)
-    .getPropertyValue('--line').trim() || '#ccc';
+  ctx.strokeStyle = css('--line') || '#ccc';
   ctx.lineWidth = 1;
   const yT = height - (threshold / max) * height;
   ctx.beginPath();
@@ -152,8 +173,7 @@ function drawTrace(ctx, history, threshold) {
   ctx.lineTo(width, yT);
   ctx.stroke();
   if (history.length < 2) return;
-  ctx.strokeStyle = getComputedStyle(document.documentElement)
-    .getPropertyValue('--accent').trim() || '#2f6df6';
+  ctx.strokeStyle = css('--accent') || '#2f6df6';
   ctx.lineWidth = 2;
   ctx.beginPath();
   history.forEach((value, index) => {
@@ -165,14 +185,14 @@ function drawTrace(ctx, history, threshold) {
 }
 
 function drawWave(ctx, wave) {
+  fitCanvas(ctx.canvas);
   const { width, height } = ctx.canvas;
   ctx.clearRect(0, 0, width, height);
   if (!wave || wave.length < 2) return;
   const min = Math.min(...wave);
   const max = Math.max(...wave);
   const span = Math.max(max - min, 1e-6);
-  ctx.strokeStyle = getComputedStyle(document.documentElement)
-    .getPropertyValue('--warm').trim() || '#e08b2f';
+  ctx.strokeStyle = css('--warm') || '#e08b2f';
   ctx.lineWidth = 1.5;
   ctx.beginPath();
   wave.forEach((value, index) => {
@@ -181,6 +201,54 @@ function drawWave(ctx, wave) {
     if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
   });
   ctx.stroke();
+}
+
+function drawCombined(names, threshold) {
+  fitCanvas(combinedCanvas);
+  const { width, height } = combinedCanvas;
+  const ctx = combinedCtx;
+  ctx.clearRect(0, 0, width, height);
+
+  const series = names.map((name) => cards.get(name)?.history || []);
+  const peak = Math.max(threshold * 2, ...series.flat(), 1);
+
+  ctx.strokeStyle = css('--line') || '#ccc';
+  ctx.lineWidth = 1;
+  ctx.setLineDash([6, 6]);
+  const yT = height - (threshold / peak) * height;
+  ctx.beginPath();
+  ctx.moveTo(0, yT);
+  ctx.lineTo(width, yT);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  names.forEach((name, index) => {
+    const history = series[index];
+    if (history.length < 2) return;
+    ctx.strokeStyle = css(LINK_COLORS[index % LINK_COLORS.length]) || '#888';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    history.forEach((value, i) => {
+      const x = (i / (HISTORY_POINTS - 1)) * width;
+      const y = height - Math.min(1, value / peak) * height;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+  });
+}
+
+function drawLegend(names, labelsFor) {
+  const key = names.join(',');
+  if (key === legendKey) return;
+  legendKey = key;
+  legendEl.innerHTML = '';
+  names.forEach((name, index) => {
+    const item = document.createElement('span');
+    item.innerHTML = '<i style="background:var(' +
+      LINK_COLORS[index % LINK_COLORS.length] + ')"></i>' +
+      labelsFor(name, index) + '（' + name + '）';
+    legendEl.appendChild(item);
+  });
 }
 
 function render(zone) {
@@ -229,6 +297,8 @@ function render(zone) {
     stateEl.className = 'state idle';
     subEl.textContent = 'どのリンクも基準から動いていません';
   }
+  drawCombined(links.map((link) => link.name), zone.threshold || 3);
+  drawLegend(links.map((link) => link.name), labelFor);
   thresholdEl.textContent = 'しきい値 ' + (zone.threshold || 3).toFixed(1) + ' σ';
   if (thresholdInput && document.activeElement !== thresholdInput) {
     thresholdInput.value = (zone.threshold || 3).toFixed(1);
