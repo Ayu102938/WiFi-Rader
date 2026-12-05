@@ -44,7 +44,7 @@
     border: 0.6mm dashed #c3cbd8;
   }
   .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
-                object-position: center 50%; }
+                object-position: center 30%; }
   .photo .hint {
     position: absolute; inset: 0; display: flex; align-items: center;
     justify-content: center; font-size: 4.2mm; color: #8a94a4;
@@ -91,8 +91,10 @@
   .ui { height: 96mm; }
 
   /* --- bottom strip --- */
-  .strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
-  .strip .photo { height: 62mm; }
+  .strip { display: grid; grid-template-columns: 1.25fr 0.9fr 0.85fr; gap: 6mm; }
+  .strip .photo { height: 78mm; }
+  .strip .photo img { object-position: center 40%; }
+  .strip .photo.printer img { object-position: center 12%; }
 
   footer {
     display: flex; justify-content: space-between; align-items: flex-end;
@@ -189,7 +191,7 @@
       <figcaption class="cap">送信機：アンテナを立てる 3D プリントスタンド</figcaption>
     </figure>
     <figure class="photo">
-      <img src="photos/printer.jpg" alt="印刷中のプリンタ">
+      <img src="photos/printer.jpg" alt="印刷中のプリンタ" style="object-position: center 12%">
       <span class="hint">photos/printer.jpg<br>（印刷中のようす）</span>
       <figcaption class="cap">ケースとスタンドは 3D プリンタで出力</figcaption>
     </figure>
