@@ -37,6 +37,7 @@ import numpy as np
 from csi_detectors import MotionDetector
 
 SECTOR_EMPTY = ''
+SECTOR_CENTER = 'CENTER'   # two links disturbed alike: the middle of the fan
 
 
 def link_name(mac):
@@ -126,10 +127,12 @@ class LinkTracker:
 
         if best.level < self.threshold:
             target = SECTOR_EMPTY
-        elif runner is not None and best.level < runner.level * self.margin:
-            # Two links are disturbed about equally: the middle of the fan,
-            # which no single link can name, so keep what is shown.
-            target = self.sector
+        elif (runner is not None and runner.level >= self.threshold
+              and best.level < runner.level * self.margin):
+            # Two links are disturbed about equally and both are above the
+            # threshold: the person is between them.  No single link can name
+            # that, but "middle" is still a useful answer.
+            target = SECTOR_CENTER
         else:
             target = best.name
 
