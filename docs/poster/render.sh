@@ -1,34 +1,32 @@
 #!/usr/bin/env bash
 # Re-render the poster after dropping the photos into photos/.
 #
-#   ./render.sh        # A2 (420 x 594 mm) -> poster.pdf
-#   SIZE=a3 ./render.sh  # A3 (297 x 420 mm) -> poster-a3.pdf
+#   ./render.sh            # A3 landscape (420 x 297 mm) -> poster-a3.pdf
+#   SIZE=a2 ./render.sh    # A2 landscape (594 x 420 mm) -> poster.pdf
 #
-# The layout is built for A2. The A3 copy is the same sheet scaled by 1/sqrt(2),
-# so every proportion (and every font size relative to the page) is preserved.
+# The sheet is laid out for A3; the A2 copy is the same sheet scaled by sqrt(2)
+# (zoom scales the layout too), so proportions and line breaks are identical.
 set -eu
 cd "$(dirname "$0")"
 
-size=${SIZE:-a2}
-case "$(echo "$size" | tr 'A-Z' 'a-z')" in
-  a2) page="420mm 594mm"; out=poster.pdf; html=poster.html ;;
-  a3) page="297mm 420mm"; out=poster-a3.pdf; html=.poster-a3.html ;;
-  *)  echo "SIZE must be a2 or a3" >&2; exit 2 ;;
+size=$(echo "${SIZE:-a3}" | tr 'A-Z' 'a-z')
+case "$size" in
+  a3) page="420mm 297mm"; out=poster-a3.pdf; zoom=1; html=poster.html ;;
+  a2) page="594mm 420mm"; out=poster.pdf;    zoom=1.41421356; html=.poster-a2.html ;;
+  *)  echo "SIZE must be a3 or a2" >&2; exit 2 ;;
 esac
 
 if [ "$html" != "poster.html" ]; then
-  # zoom scales the layout too, so the sheet becomes 297 x 420 mm instead of
-  # overflowing the page and spilling onto a second one.
-  python3 - "$page" > "$html" <<'PY'
+  python3 - "$page" "$zoom" > "$html" <<'PY'
 import sys, pathlib
-page = sys.argv[1]
+page, zoom = sys.argv[1], sys.argv[2]
 src = pathlib.Path('poster.html').read_text()
 override = (
     "<style>\n"
     "  @page { size: %s; margin: 0; }\n"
-    "  html, body { width: 297mm; height: 420mm; background: #fff; }\n"
-    "  .sheet { zoom: 0.70710678; }\n"
-    "</style>\n</head>" % page
+    "  html, body { width: 594mm; height: 420mm; background: #fff; }\n"
+    "  .sheet { zoom: %s; }\n"
+    "</style>\n</head>" % (page, zoom)
 )
 print(src.replace("</head>", override, 1))
 PY

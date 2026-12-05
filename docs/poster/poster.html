@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>WiFi-Rader 展示ポスター</title>
 <style>
-  @page { size: 420mm 594mm; margin: 0; }
+  @page { size: 420mm 297mm; margin: 0; }
   * { box-sizing: border-box; }
   :root {
     --ink: #14161b; --muted: #5b6472; --line: #d9dee6;
@@ -16,25 +16,26 @@
     color: var(--ink);
   }
   .sheet {
-    width: 420mm; height: 594mm; background: var(--paper); position: relative;
-    padding: 16mm 18mm 14mm; display: flex; flex-direction: column; gap: 7mm;
+    width: 420mm; height: 297mm; background: var(--paper); position: relative;
+    padding: 12mm 15mm 10mm; display: flex; flex-direction: column; gap: 5mm;
     overflow: hidden;
   }
   /* --- header --- */
-  header { display: flex; flex-direction: column; gap: 4mm; }
+  .top { display: grid; grid-template-columns: 1fr 148mm; gap: 8mm; align-items: stretch; }
+  header { display: flex; flex-direction: column; gap: 3mm; justify-content: center; }
   .eyebrow {
-    font-size: 5mm; letter-spacing: .18em; color: var(--accent);
+    font-size: 3.6mm; letter-spacing: .18em; color: var(--accent);
     font-weight: 700; text-transform: uppercase;
   }
   h1 {
-    font-size: 21mm; line-height: 1.08; margin: 0; font-weight: 800;
+    font-size: 13mm; line-height: 1.1; margin: 0; font-weight: 800;
     letter-spacing: .01em;
   }
-  h1 small { display: block; font-size: 8mm; font-weight: 600; color: var(--muted); margin-top: 3mm; letter-spacing: .02em; }
+  h1 small { display: block; font-size: 5mm; font-weight: 600; color: var(--muted); margin-top: 2mm; letter-spacing: .02em; }
   .lead {
-    font-size: 5.6mm; line-height: 1.65; color: var(--ink); max-width: 300mm;
+    font-size: 4.1mm; line-height: 1.6; color: var(--ink); max-width: 235mm;
   }
-  .rule { height: 2.2mm; background: var(--accent); width: 42mm; border-radius: 2mm; }
+  .rule { height: 1.6mm; background: var(--accent); width: 32mm; border-radius: 2mm; }
 
   /* --- photo slots --- */
   .photo {
@@ -52,58 +53,58 @@
   }
   .photo img + .hint { display: none; }
 
-  .hero { height: 126mm; }
+  .hero { height: 60mm; }
   .hero .cap, .strip .cap {
     position: absolute; left: 0; right: 0; bottom: 0; padding: 3mm 5mm;
     background: linear-gradient(transparent, rgba(8,10,14,.72));
-    color: #fff; font-size: 4.4mm; font-weight: 600;
+    color: #fff; font-size: 3.6mm; font-weight: 600;
   }
 
   /* --- two columns --- */
-  .body { display: grid; grid-template-columns: 1.05fr 1fr; gap: 9mm; flex: 1; }
-  .col { display: flex; flex-direction: column; gap: 5mm; }
+  .body { display: grid; grid-template-columns: 1.05fr 1fr; gap: 8mm; height: 126mm; min-height: 0; }
+  .col { display: flex; flex-direction: column; gap: 3.5mm; min-height: 0; }
   h2 {
-    font-size: 7mm; margin: 0 0 1mm; font-weight: 750; letter-spacing: .01em;
+    font-size: 5.6mm; margin: 0; font-weight: 750; letter-spacing: .01em;
     display: flex; align-items: center; gap: 3mm;
   }
   h2::before {
-    content: ""; width: 7mm; height: 7mm; border-radius: 2mm;
+    content: ""; width: 5.6mm; height: 5.6mm; border-radius: 1.6mm;
     background: var(--accent); display: inline-block;
   }
-  p { margin: 0; font-size: 4.6mm; line-height: 1.6; color: #22262e; }
+  p { margin: 0; font-size: 3.9mm; line-height: 1.5; color: #22262e; }
   p + p { margin-top: 2mm; }
   .muted { color: var(--muted); }
   ul { margin: 0; padding-left: 6mm; font-size: 4.5mm; line-height: 1.6; }
   li { margin-bottom: 1.5mm; }
 
   figure { margin: 0; }
-  .diagram { background: var(--tint); border-radius: 5mm; padding: 6mm;
-             flex: 1; display: flex; align-items: center; justify-content: center; }
+  .diagram { background: var(--tint); border-radius: 5mm; padding: 4mm;
+             flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
   .diagram svg { width: 100%; height: 100%; display: block; }
 
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
   .stat {
-    background: var(--tint); border-radius: 4mm; padding: 4mm; text-align: center;
+    background: var(--tint); border-radius: 4mm; padding: 3mm; text-align: center;
   }
-  .stat b { display: block; font-size: 11mm; line-height: 1; color: var(--accent); font-weight: 800; }
-  .stat span { display: block; font-size: 3.8mm; color: var(--muted); margin-top: 2mm; line-height: 1.35; }
+  .stat b { display: block; font-size: 9mm; line-height: 1; color: var(--accent); font-weight: 800; }
+  .stat span { display: block; font-size: 3.2mm; color: var(--muted); margin-top: 1.5mm; line-height: 1.3; }
 
-  .ui { height: 96mm; }
+  .ui { height: 56mm; flex: none; }
 
   /* --- bottom strip --- */
   .strip { display: grid; grid-template-columns: 1.25fr 0.9fr 0.85fr; gap: 6mm; }
-  .strip .photo { height: 78mm; }
+  .strip .photo { height: 40mm; }
   .strip .photo img { object-position: center 40%; }
   .strip .photo.printer img { object-position: center 12%; }
 
   footer {
-    display: flex; justify-content: space-between; align-items: flex-end;
-    border-top: 0.6mm solid var(--line); padding-top: 4mm; font-size: 4.2mm;
-    color: var(--muted);
+    display: flex; justify-content: space-between; align-items: center;
+    border-top: 0.6mm solid var(--line); padding-top: 3mm; font-size: 3.6mm;
+    color: var(--muted); gap: 6mm;
   }
-  footer strong { color: var(--ink); font-size: 5mm; }
+  footer strong { color: var(--ink); font-size: 4.2mm; }
   .qr {
-    width: 26mm; height: 26mm; border-radius: 3mm; border: 0.5mm dashed #c3cbd8;
+    width: 20mm; height: 20mm; flex: 0 0 auto; border-radius: 3mm; border: 0.5mm dashed #c3cbd8;
     display: flex; align-items: center; justify-content: center;
     font-size: 3.2mm; color: #8a94a4; text-align: center;
   }
@@ -112,6 +113,7 @@
 <body>
 <div class="sheet">
 
+  <div class="top">
   <header>
     <span class="eyebrow">Wi-Fi CSI Sensing / ESP32</span>
     <h1>Wi-Fi で「人がいる場所」を見る
@@ -129,6 +131,7 @@
     <span class="hint">photos/tx-fan.jpg<br>（扇形に並べた TX 3 台の写真）</span>
     <figcaption class="cap">送信機 3 台を扇形に配置し、受信機 1 台で受けます</figcaption>
   </figure>
+  </div>
 
   <div class="body">
     <div class="col">
