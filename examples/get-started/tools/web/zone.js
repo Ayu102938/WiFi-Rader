@@ -71,6 +71,34 @@ function render(zone) {
   thresholdEl.textContent = 'しきい値 ' + (zone.threshold || 0).toFixed(4);
 }
 
+const thresholdInput = document.getElementById('threshold-input');
+const applyButton = document.getElementById('threshold-apply');
+const applyNote = document.getElementById('apply-note');
+
+async function applyThreshold() {
+  const value = Number(thresholdInput.value);
+  if (!Number.isFinite(value) || value <= 0) {
+    applyNote.textContent = '数値が不正です';
+    return;
+  }
+  applyNote.textContent = '送信中...';
+  try {
+    const response = await fetch('/api/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ zone_threshold: value }),
+    });
+    const body = await response.json().catch(() => ({}));
+    applyNote.textContent = response.ok
+      ? 'しきい値を ' + value + ' に変更'
+      : '失敗: ' + (body.error || response.status);
+  } catch (error) {
+    applyNote.textContent = '失敗: ' + error;
+  }
+}
+
+if (applyButton) applyButton.addEventListener('click', applyThreshold);
+
 if (!window.EventSource) {
   badge.textContent = 'EventSource 非対応';
   badge.className = 'badge dead';
@@ -87,7 +115,13 @@ if (!window.EventSource) {
     } catch (error) {
       return;
     }
-    if (payload.zone) render(payload.zone);
+    if (payload.zone) {
+      render(payload.zone);
+      if (thresholdInput && document.activeElement !== thresholdInput &&
+          payload.zone.threshold !== undefined) {
+        thresholdInput.value = payload.zone.threshold.toFixed(4);
+      }
+    }
     if (payload.uptime !== undefined) {
       uptimeEl.textContent = '稼働 ' + Math.round(payload.uptime) + ' 秒';
     }

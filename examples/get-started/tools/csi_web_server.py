@@ -213,6 +213,7 @@ def default_config(tool='motion'):
         'energy_metric': 'power',
         'trend_window': 2.0,
         'edge_skip': 10,
+        'zone_threshold': 0.010,
     }
 
 
@@ -228,6 +229,10 @@ CONFIG_RULES = {
     'activity_window': (float, 1.0, 20.0),
     'energy_metric': (str, None, None),
     'trend_window': (float, 0.2, 10.0),
+    # How far above a link's own median counts as "a person is on this link".
+    # It has to be settable from the dashboard: the right value depends on the
+    # room and is found on site, not at the desk.
+    'zone_threshold': (float, 0.0005, 0.5),
 }
 
 
@@ -304,7 +309,9 @@ class Session:
         # selected detector so switching the detector never blanks it.
         self.links = csi_links.LinkTracker(
             window=int(self.config.get('window') or 200),
-            baseline_seconds=zone_baseline, threshold=zone_threshold)
+            baseline_seconds=zone_baseline,
+            threshold=float(self.config.get('zone_threshold')
+                            or zone_threshold))
         self.stats = csi_common.PacketStats()
         self.started = time.time()
         self.latest = {}
@@ -436,6 +443,7 @@ class Session:
                 return None, error
             self.config = config
             self.detector = make_detector(config)
+            self.links.threshold = float(config['zone_threshold'])
             self.stats.reset()
             self.history.clear()
             self.events.clear()
