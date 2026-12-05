@@ -96,7 +96,19 @@
   .zone .meta { font-size: 13px; color: var(--muted); }
   .bar { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
   .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s linear; }
-  footer { color: var(--muted); font-size: 12px; display: flex; gap: 18px; flex-wrap: wrap; }
+  footer { color: var(--muted); font-size: 12px; display: flex; gap: 18px; flex-wrap: wrap; align-items: center; }
+  .tune { display: inline-flex; align-items: center; gap: 6px; }
+  .tune input {
+    width: 88px; padding: 3px 6px; font: inherit;
+    background: var(--panel); color: var(--ink);
+    border: 1px solid var(--line); border-radius: 6px;
+  }
+  footer button {
+    font: inherit; padding: 3px 10px; border-radius: 6px;
+    border: 1px solid var(--line); background: var(--panel); color: var(--ink);
+    cursor: pointer;
+  }
+  footer button:hover { border-color: var(--accent); color: var(--accent); }
   .empty-hint { color: var(--muted); font-size: 14px; }
 </style>
 </head>
@@ -116,6 +128,12 @@
     <span id="threshold">—</span>
     <span id="uptime">—</span>
     <span>?labels=左,右 のように付けると表示名を変えられます</span>
+    <label class="tune">しきい値
+      <input id="threshold-input" type="number" step="0.001" min="0.0005"
+             max="0.5" inputmode="decimal">
+    </label>
+    <button type="button" id="threshold-apply">適用</button>
+    <span id="apply-note"></span>
   </footer>
 </main>
 <script src="zone.js"></script>
