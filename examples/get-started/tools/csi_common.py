@@ -246,12 +246,24 @@ class SerialOpenError(Exception):
 
 
 def open_serial(port, baud):
-    """Open the CSI receiver's serial port with the tools' fixed framing."""
+    """Open the CSI receiver's serial port with the tools' fixed framing.
+
+    DTR and RTS are deasserted after opening.  On the ESP32-S3 USB-Serial-JTAG
+    the host lines drive the reset circuit, so a freshly plugged board opened
+    with pyserial's defaults stays in reset and the tool reads nothing at all
+    (not even log lines).
+    """
     try:
-        return serial.Serial(port=port, baudrate=baud, bytesize=8, parity='N',
-                             stopbits=1, timeout=1)
+        handle = serial.Serial(port=port, baudrate=baud, bytesize=8, parity='N',
+                               stopbits=1, timeout=1)
     except serial.SerialException as exc:
         raise SerialOpenError('cannot open %s: %s' % (port, exc))
+    try:
+        handle.dtr = False
+        handle.rts = False
+    except (OSError, ValueError):
+        pass
+    return handle
 
 
 class PacketStats:
