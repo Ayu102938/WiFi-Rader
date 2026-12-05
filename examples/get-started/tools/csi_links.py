@@ -40,6 +40,8 @@ from csi_detectors import MotionDetector
 # otherwise turn a 0.001 wobble into a large z and flash on noise.
 MIN_SCALE = 0.004
 
+WAVE_POINTS = 40         # subcarrier amplitudes sent per link for the display
+
 SECTOR_EMPTY = ''
 SECTOR_CENTER = 'CENTER'   # two links disturbed alike: the middle of the fan
 
@@ -63,6 +65,7 @@ class LinkState:
         self.rssi = 0
         self.packets = 0
         self.last_seen = 0.0
+        self.wave = []              # last normalized amplitude, downsampled
         self.samples = deque()      # (time, smoothed score)
         self.baseline = 0.0
         self.level = 0.0
@@ -119,6 +122,11 @@ class LinkTracker:
         state.rssi = rssi
         state.packets += 1
         state.last_seen = now
+        normalized = state.detector.last_normalized
+        if normalized is not None and len(normalized):
+            step = max(1, len(normalized) // WAVE_POINTS)
+            state.wave = [round(float(value), 3)
+                          for value in normalized[::step][:WAVE_POINTS]]
         smoothed = metrics['smoothed']
         if smoothed is None:
             return metrics
@@ -209,6 +217,7 @@ class LinkTracker:
                 'motion': metrics.get('smoothed'),
                 'rssi': state.rssi,
                 'packets': state.packets,
+                'wave': state.wave,
             })
         scores = [link['z'] for link in links]
         total = sum(scores)

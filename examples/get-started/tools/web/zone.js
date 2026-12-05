@@ -1,43 +1,186 @@
 'use strict';
 
-// Audience-facing view: which side of the fan is disturbed right now.
-// The server publishes one entry per transmitter MAC plus the sector it
-// decided on; this page only renders that.
+// Audience-facing view: which side of the fan is disturbed right now, with a
+// fan diagram, a 60 s trace of each link's score and that link's current
+// subcarrier pattern.  All of it is drawn from the zone part of /api/stream;
+// nothing here decides anything.
 
 const badge = document.getElementById('badge');
 const linksBadge = document.getElementById('links-badge');
 const stateEl = document.getElementById('state');
 const subEl = document.getElementById('sub');
 const zonesEl = document.getElementById('zones');
+const fanEl = document.getElementById('fan');
 const thresholdEl = document.getElementById('threshold');
 const uptimeEl = document.getElementById('uptime');
+const thresholdInput = document.getElementById('threshold-input');
+const applyButton = document.getElementById('threshold-apply');
+const applyNote = document.getElementById('apply-note');
 
-const labels = (() => {
-  const raw = new URLSearchParams(location.search).get('labels');
-  return raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : [];
-})();
-const centerLabel =
-  new URLSearchParams(location.search).get('center') || '中央';
+const params = new URLSearchParams(location.search);
+const labels = (params.get('labels') || '')
+  .split(',').map((s) => s.trim()).filter(Boolean);
+const centerLabel = params.get('center') || '中央';
 
-const cards = new Map();
+const HISTORY_POINTS = 300;      // 60 s at 5 fps
+const RENDER_MS = 200;
+
+const cards = new Map();          // link name -> {card, trace, wave, history}
+const wedges = new Map();         // link name -> <path>
+let latest = null;
+let fanCount = -1;
 
 function labelFor(name, index) {
   return labels[index] || name;
 }
 
+// --- fan diagram ---------------------------------------------------------
+
+function buildFan(names) {
+  const width = 300;
+  const height = 200;
+  const cx = width / 2;
+  const cy = height - 8;
+  const r = 168;
+  const inner = 26;
+  fanEl.innerHTML = '';
+  wedges.clear();
+
+  // The receiver sits at the centre of the arc; each transmitter owns one
+  // wedge of the half circle, in the same order as the link names.
+  const step = Math.PI / Math.max(names.length, 1);
+  names.forEach((name, index) => {
+    const a0 = Math.PI + index * step;
+    const a1 = a0 + step;
+    const p0 = [cx + r * Math.cos(a0), cy + r * Math.sin(a0)];
+    const p1 = [cx + r * Math.cos(a1), cy + r * Math.sin(a1)];
+    const i0 = [cx + inner * Math.cos(a0), cy + inner * Math.sin(a0)];
+    const i1 = [cx + inner * Math.cos(a1), cy + inner * Math.sin(a1)];
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', `M ${i0[0]} ${i0[1]} L ${p0[0]} ${p0[1]} ` +
+      `A ${r} ${r} 0 0 1 ${p1[0]} ${p1[1]} L ${i1[0]} ${i1[1]} ` +
+      `A ${inner} ${inner} 0 0 0 ${i0[0]} ${i0[1]} Z`);
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1');
+    fanEl.appendChild(path);
+    wedges.set(name, path);
+
+    const mid = (a0 + a1) / 2;
+    const text = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+    text.setAttribute('x', cx + (r * 0.66) * Math.cos(mid));
+    text.setAttribute('y', cy + (r * 0.66) * Math.sin(mid));
+    text.setAttribute('text-anchor', 'middle');
+    text.setAttribute('dominant-baseline', 'middle');
+    text.setAttribute('font-size', '15');
+    text.setAttribute('fill', 'currentColor');
+    text.textContent = labelFor(name, index);
+    fanEl.appendChild(text);
+  });
+
+  const rx = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+  rx.setAttribute('cx', cx);
+  rx.setAttribute('cy', cy);
+  rx.setAttribute('r', 7);
+  rx.setAttribute('fill', 'currentColor');
+  fanEl.appendChild(rx);
+
+  const label = document.createElementNS('http://www.w3.org/2000/svg', 'text');
+  label.setAttribute('x', cx);
+  label.setAttribute('y', cy + 22);
+  label.setAttribute('text-anchor', 'middle');
+  label.setAttribute('font-size', '11');
+  label.setAttribute('fill', 'currentColor');
+  label.setAttribute('opacity', '0.6');
+  label.textContent = 'RX';
+  fanEl.appendChild(label);
+}
+
+function paintFan(links, sector, threshold) {
+  links.forEach((link) => {
+    const path = wedges.get(link.name);
+    if (!path) return;
+    const active = sector === link.name;
+    const strong = Math.min(1, (link.z || 0) / (threshold * 2));
+    // Through style, not the presentation attribute: var() is a CSS value and
+    // SVG attributes do not resolve it.
+    path.style.fill = active ? 'var(--accent)' : 'var(--line)';
+    path.style.fillOpacity = active ? '0.75' : String(0.15 + 0.35 * strong);
+    path.style.opacity = link.alive === false ? '0.35' : '1';
+    path.style.strokeDasharray = link.alive === false ? '4 3' : '';
+  });
+}
+
+// --- per-link cards ------------------------------------------------------
+
 function ensureCard(name, index) {
   if (cards.has(name)) return cards.get(name);
   const card = document.createElement('article');
   card.className = 'zone';
-  card.innerHTML = '<h2></h2><div class="tag"></div><div class="meta"></div>' +
-    '<div class="bar"><span></span></div>';
-  card.querySelector('h2').textContent = labelFor(name, index);
-  // The raw link name stays visible: it is what the operator needs to pair a
-  // card with a physical board (unplug one transmitter and the card goes).
+  card.innerHTML =
+    '<h2><span class="label"></span><span class="tag"></span></h2>' +
+    '<div class="meta"></div>' +
+    '<div class="bar"><span></span></div>' +
+    '<canvas class="trace" width="320" height="96"></canvas>' +
+    '<canvas class="wf" width="320" height="68"></canvas>';
+  card.querySelector('.label').textContent = labelFor(name, index);
   card.querySelector('.tag').textContent = name;
   zonesEl.appendChild(card);
-  cards.set(name, card);
-  return card;
+  const entry = {
+    card,
+    label: card.querySelector('.label'),
+    meta: card.querySelector('.meta'),
+    bar: card.querySelector('.bar span'),
+    trace: card.querySelector('.trace').getContext('2d'),
+    wave: card.querySelector('.wf').getContext('2d'),
+    history: [],
+  };
+  cards.set(name, entry);
+  return entry;
+}
+
+function drawTrace(ctx, history, threshold) {
+  const { width, height } = ctx.canvas;
+  ctx.clearRect(0, 0, width, height);
+  const max = Math.max(threshold * 2, ...history, 1);
+  // threshold line
+  ctx.strokeStyle = getComputedStyle(document.documentElement)
+    .getPropertyValue('--line').trim() || '#ccc';
+  ctx.lineWidth = 1;
+  const yT = height - (threshold / max) * height;
+  ctx.beginPath();
+  ctx.moveTo(0, yT);
+  ctx.lineTo(width, yT);
+  ctx.stroke();
+  if (history.length < 2) return;
+  ctx.strokeStyle = getComputedStyle(document.documentElement)
+    .getPropertyValue('--accent').trim() || '#2f6df6';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  history.forEach((value, index) => {
+    const x = (index / (HISTORY_POINTS - 1)) * width;
+    const y = height - Math.min(1, value / max) * height;
+    if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
+}
+
+function drawWave(ctx, wave) {
+  const { width, height } = ctx.canvas;
+  ctx.clearRect(0, 0, width, height);
+  if (!wave || wave.length < 2) return;
+  const min = Math.min(...wave);
+  const max = Math.max(...wave);
+  const span = Math.max(max - min, 1e-6);
+  ctx.strokeStyle = getComputedStyle(document.documentElement)
+    .getPropertyValue('--warm').trim() || '#e08b2f';
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  wave.forEach((value, index) => {
+    const x = (index / (wave.length - 1)) * width;
+    const y = height - ((value - min) / span) * (height - 4) - 2;
+    if (index === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+  });
+  ctx.stroke();
 }
 
 function render(zone) {
@@ -50,19 +193,26 @@ function render(zone) {
   }
 
   linksBadge.textContent = links.length + ' 本のリンク';
-  const max = Math.max(...links.map((link) => link.z), (zone.threshold || 3) * 1.5);
-  const byName = new Map(links.map((link) => [link.name, link]));
+  if (links.length !== fanCount) {
+    buildFan(links.map((link) => link.name));
+    fanCount = links.length;
+  }
+  paintFan(links, zone.sector, zone.threshold || 3);
 
   links.forEach((link, index) => {
-    const card = ensureCard(link.name, index);
-    card.classList.toggle('hot', zone.sector === link.name);
-    card.classList.toggle('down', link.alive === false);
-    card.querySelector('.meta').textContent = link.alive === false
+    const entry = ensureCard(link.name, index);
+    entry.history.push(link.z || 0);
+    if (entry.history.length > HISTORY_POINTS) entry.history.shift();
+
+    entry.card.classList.toggle('hot', zone.sector === link.name);
+    entry.card.classList.toggle('down', link.alive === false);
+    entry.meta.textContent = link.alive === false
       ? '受信が止まっています（TX の電源を確認）'
-      : link.z.toFixed(1) + ' σ  /  乱れ ' + link.level.toFixed(4) +
-        '  /  RSSI ' + link.rssi + ' dBm';
-    card.querySelector('.bar span').style.width =
-      Math.min(100, Math.max(0, (link.z / max) * 100)).toFixed(1) + '%';
+      : `${(link.z || 0).toFixed(1)} σ ・ motion ${(link.motion || 0).toFixed(3)} ・ RSSI ${link.rssi}`;
+    entry.bar.style.width = Math.min(100, Math.max(0,
+      ((link.z || 0) / Math.max((zone.threshold || 3) * 2, 1)) * 100)).toFixed(1) + '%';
+    drawTrace(entry.trace, entry.history, zone.threshold || 3);
+    drawWave(entry.wave, link.wave);
   });
 
   if (zone.sector === 'CENTER') {
@@ -73,19 +223,19 @@ function render(zone) {
     const index = links.findIndex((link) => link.name === zone.sector);
     stateEl.textContent = labelFor(zone.sector, index);
     stateEl.className = 'state active';
-    subEl.textContent = Math.round((zone.confidence || 0) * 100) +
-      '% の確からしさで、この方向が最も乱れています（' + zone.since + ' 秒）';
+    subEl.textContent = `${Math.round((zone.confidence || 0) * 100)}% の確からしさ（${zone.since} 秒）`;
   } else {
     stateEl.textContent = 'だれもいない';
     stateEl.className = 'state idle';
     subEl.textContent = 'どのリンクも基準から動いていません';
   }
   thresholdEl.textContent = 'しきい値 ' + (zone.threshold || 3).toFixed(1) + ' σ';
+  if (thresholdInput && document.activeElement !== thresholdInput) {
+    thresholdInput.value = (zone.threshold || 3).toFixed(1);
+  }
 }
 
-const thresholdInput = document.getElementById('threshold-input');
-const applyButton = document.getElementById('threshold-apply');
-const applyNote = document.getElementById('apply-note');
+// --- wiring --------------------------------------------------------------
 
 async function applyThreshold() {
   const value = Number(thresholdInput.value);
@@ -121,30 +271,28 @@ if (!window.EventSource) {
     badge.className = 'badge live';
   });
   source.onmessage = (event) => {
-    let payload;
     try {
-      payload = JSON.parse(event.data);
+      latest = JSON.parse(event.data);
     } catch (error) {
       return;
-    }
-    if (payload.zone) {
-      render(payload.zone);
-      if (thresholdInput && document.activeElement !== thresholdInput &&
-          payload.zone.threshold !== undefined) {
-        thresholdInput.value = payload.zone.threshold.toFixed(1);
-      }
-    }
-    if (payload.uptime !== undefined) {
-      uptimeEl.textContent = '稼働 ' + Math.round(payload.uptime) + ' 秒';
-    }
-    if (payload.error) {
-      badge.textContent = '受信エラー';
-      badge.className = 'badge dead';
-      subEl.textContent = payload.error;
     }
   };
   source.onerror = () => {
     badge.textContent = '切断（再接続中）';
     badge.className = 'badge dead';
   };
+  // Drawing at the packet rate would be pointless work; the display only has
+  // to look live.
+  setInterval(() => {
+    if (!latest) return;
+    if (latest.zone) render(latest.zone);
+    if (latest.uptime !== undefined) {
+      uptimeEl.textContent = '稼働 ' + Math.round(latest.uptime) + ' 秒';
+    }
+    if (latest.error) {
+      badge.textContent = '受信エラー';
+      badge.className = 'badge dead';
+      subEl.textContent = latest.error;
+    }
+  }, RENDER_MS);
 }
