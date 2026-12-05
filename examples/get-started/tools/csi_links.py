@@ -65,6 +65,7 @@ class Baseline:
     """
 
     QUIET_SIGMAS = 1.5
+    SETTLE_SECONDS = 20.0     # no reading until the reference has this much history
 
     def __init__(self, seconds=300.0, floor=MIN_SCALE):
         self.seconds = seconds
@@ -73,17 +74,29 @@ class Baseline:
         self.median = 0.0
         self.scale = floor
         self.ready = False
+        self.first_sample = 0.0
 
     def update(self, now, value):
         """Offer one score; returns ``(median, scale)`` after the update."""
         quiet = (not self.ready
                  or value <= self.median + self.QUIET_SIGMAS * self.scale)
         if quiet:
+            if not self.samples:
+                self.first_sample = now
             self.samples.append((now, value))
             while self.samples and now - self.samples[0][0] > self.seconds:
                 self.samples.popleft()
             self._recompute()
         return self.median, self.scale
+
+    def settled(self, now):
+        """True once the reference is old enough to trust.
+
+        Right after a start the window holds seconds of data and the spread
+        sits on the floor, so every link would read several sigma; a short
+        silent period avoids a display that flickers for the first minute.
+        """
+        return self.ready and (now - self.first_sample) >= self.SETTLE_SECONDS
 
     def _recompute(self):
         if len(self.samples) < 8:
@@ -187,7 +200,7 @@ class LinkTracker:
 
         state.level = max(0.0, smoothed - state.baseline)
         state.z = (state.level / state.scale
-                   if state.scale and state.baseline_ref.ready else 0.0)
+                   if state.scale and state.baseline_ref.settled(now) else 0.0)
         self._decide()
         return metrics
 
