@@ -15,7 +15,8 @@
 | `photos/stand.jpg` | 送信機のスタンド | 下部中央 |
 | `photos/printer.jpg` | 印刷中のようす | 下部右 |
 
-- 画像は枠に合わせて**中央で切り抜き**（`object-fit: cover`）されます。横向きの写真が無難です
+- 画像は枠に合わせて**切り抜き**（`object-fit: cover`）されます。横向きの写真が無難です
+- いま入っている写真: `tx-fan` / `zone-ui` / `stand` / `printer`。**`xiao` だけ未配置**（枠が点線のまま出ます）
 - 差し替えたら再出力:
 
 ```bash

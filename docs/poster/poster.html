@@ -43,7 +43,8 @@
       repeating-linear-gradient(45deg, #eef1f6 0 6mm, #e6eaf1 6mm 12mm);
     border: 0.6mm dashed #c3cbd8;
   }
-  .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+                object-position: center 50%; }
   .photo .hint {
     position: absolute; inset: 0; display: flex; align-items: center;
     justify-content: center; font-size: 4.2mm; color: #8a94a4;
@@ -51,7 +52,7 @@
   }
   .photo img + .hint { display: none; }
 
-  .hero { height: 150mm; }
+  .hero { height: 126mm; }
   .hero .cap, .strip .cap {
     position: absolute; left: 0; right: 0; bottom: 0; padding: 3mm 5mm;
     background: linear-gradient(transparent, rgba(8,10,14,.72));
@@ -76,8 +77,9 @@
   li { margin-bottom: 1.5mm; }
 
   figure { margin: 0; }
-  .diagram { background: var(--tint); border-radius: 5mm; padding: 6mm; }
-  .diagram svg { width: 100%; height: auto; display: block; }
+  .diagram { background: var(--tint); border-radius: 5mm; padding: 6mm;
+             flex: 1; display: flex; align-items: center; justify-content: center; }
+  .diagram svg { width: 100%; height: 100%; display: block; }
 
   .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
   .stat {
@@ -86,7 +88,7 @@
   .stat b { display: block; font-size: 11mm; line-height: 1; color: var(--accent); font-weight: 800; }
   .stat span { display: block; font-size: 3.8mm; color: var(--muted); margin-top: 2mm; line-height: 1.35; }
 
-  .ui { height: 78mm; }
+  .ui { height: 96mm; }
 
   /* --- bottom strip --- */
   .strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6mm; }
