@@ -213,7 +213,7 @@ def default_config(tool='motion'):
         'energy_metric': 'power',
         'trend_window': 2.0,
         'edge_skip': 10,
-        'zone_threshold': 0.010,
+        'zone_threshold': 3.0,
     }
 
 
@@ -229,10 +229,10 @@ CONFIG_RULES = {
     'activity_window': (float, 1.0, 20.0),
     'energy_metric': (str, None, None),
     'trend_window': (float, 0.2, 10.0),
-    # How far above a link's own median counts as "a person is on this link".
-    # It has to be settable from the dashboard: the right value depends on the
-    # room and is found on site, not at the desk.
-    'zone_threshold': (float, 0.0005, 0.5),
+    # How far above a link's own median, in units of that link's own spread,
+    # counts as "a person is on this link".  It has to be settable from the
+    # dashboard: the right value depends on the room and is found on site.
+    'zone_threshold': (float, 0.5, 20.0),
 }
 
 
@@ -531,6 +531,18 @@ class DashboardHandler(BaseHTTPRequestHandler):
     server_version = 'WiFiRaderDashboard/1.0'
     protocol_version = 'HTTP/1.1'
 
+    def handle_error(self, request, client_address):
+        """Stay quiet when a browser drops a connection mid-request.
+
+        Every reload and every closed tab ends with a reset or a broken pipe,
+        which the base class reports as a traceback.  During a day-long
+        exhibit that buries the errors that matter.
+        """
+        error = sys.exc_info()[1]
+        if isinstance(error, (ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
+
     def log_message(self, fmt, *args):
         if self.server.verbose:
             sys.stderr.write('%s - %s\n' % (self.address_string(), fmt % args))
@@ -703,9 +715,9 @@ def main(argv=None):
                         help='how many transmitters the synthetic stream fakes')
     parser.add_argument('--replay-rate', type=float, default=100.0,
                         help='packets per second for --replay/--synthetic')
-    parser.add_argument('--zone-threshold', type=float, default=0.010,
-                        help='per-link score above its own median that counts '
-                             'as a person on that link')
+    parser.add_argument('--zone-threshold', type=float, default=3.0,
+                        help='how many standard deviations above its own '
+                             'median a link must be to count as occupied')
     parser.add_argument('--zone-baseline', type=float, default=60.0,
                         help='seconds of history used for each link\'s median')
     parser.add_argument('--verbose', action='store_true',

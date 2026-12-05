@@ -29,8 +29,12 @@ function ensureCard(name, index) {
   if (cards.has(name)) return cards.get(name);
   const card = document.createElement('article');
   card.className = 'zone';
-  card.innerHTML = '<h2></h2><div class="meta"></div><div class="bar"><span></span></div>';
+  card.innerHTML = '<h2></h2><div class="tag"></div><div class="meta"></div>' +
+    '<div class="bar"><span></span></div>';
   card.querySelector('h2').textContent = labelFor(name, index);
+  // The raw link name stays visible: it is what the operator needs to pair a
+  // card with a physical board (unplug one transmitter and the card goes).
+  card.querySelector('.tag').textContent = name;
   zonesEl.appendChild(card);
   cards.set(name, card);
   return card;
@@ -46,17 +50,17 @@ function render(zone) {
   }
 
   linksBadge.textContent = links.length + ' 本のリンク';
-  const max = Math.max(...links.map((link) => link.level), zone.threshold || 0.01);
+  const max = Math.max(...links.map((link) => link.z), (zone.threshold || 3) * 1.5);
   const byName = new Map(links.map((link) => [link.name, link]));
 
   links.forEach((link, index) => {
     const card = ensureCard(link.name, index);
     card.classList.toggle('hot', zone.sector === link.name);
     card.querySelector('.meta').textContent =
-      '乱れ ' + link.level.toFixed(4) + '  /  基準 ' + link.baseline.toFixed(4) +
+      link.z.toFixed(1) + ' σ  /  乱れ ' + link.level.toFixed(4) +
       '  /  RSSI ' + link.rssi + ' dBm';
     card.querySelector('.bar span').style.width =
-      Math.min(100, (link.level / max) * 100).toFixed(1) + '%';
+      Math.min(100, Math.max(0, (link.z / max) * 100)).toFixed(1) + '%';
   });
 
   if (zone.sector === 'CENTER') {
@@ -74,7 +78,7 @@ function render(zone) {
     stateEl.className = 'state idle';
     subEl.textContent = 'どのリンクも基準から動いていません';
   }
-  thresholdEl.textContent = 'しきい値 ' + (zone.threshold || 0).toFixed(4);
+  thresholdEl.textContent = 'しきい値 ' + (zone.threshold || 3).toFixed(1) + ' σ';
 }
 
 const thresholdInput = document.getElementById('threshold-input');
@@ -125,7 +129,7 @@ if (!window.EventSource) {
       render(payload.zone);
       if (thresholdInput && document.activeElement !== thresholdInput &&
           payload.zone.threshold !== undefined) {
-        thresholdInput.value = payload.zone.threshold.toFixed(4);
+        thresholdInput.value = payload.zone.threshold.toFixed(1);
       }
     }
     if (payload.uptime !== undefined) {
