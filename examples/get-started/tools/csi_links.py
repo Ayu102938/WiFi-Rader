@@ -36,6 +36,10 @@ import numpy as np
 
 from csi_detectors import MotionDetector
 
+# Smallest spread a link is credited with.  A perfectly quiet link would
+# otherwise turn a 0.001 wobble into a large z and flash on noise.
+MIN_SCALE = 0.004
+
 SECTOR_EMPTY = ''
 SECTOR_CENTER = 'CENTER'   # two links disturbed alike: the middle of the fan
 
@@ -61,6 +65,9 @@ class LinkState:
         self.samples = deque()      # (time, smoothed score)
         self.baseline = 0.0
         self.level = 0.0
+        self.scale = 0.0        # robust spread of that link's own score
+        self.z = 0.0            # level in units of that spread
+        self.recalc_at = 0.0
 
     def reset(self):
         self.samples.clear()
@@ -72,7 +79,7 @@ class LinkTracker:
     """One motion score per link plus the sector they point at."""
 
     def __init__(self, window=200, edge_skip=10, subcarriers=None,
-                 baseline_seconds=60.0, threshold=0.010, margin=1.3, hold=40):
+                 baseline_seconds=60.0, threshold=3.0, margin=1.3, hold=60):
         self.window = window
         self.edge_skip = edge_skip
         self.subcarriers = subcarriers
@@ -111,24 +118,37 @@ class LinkTracker:
         state.samples.append((now, smoothed))
         while state.samples and now - state.samples[0][0] > self.baseline_seconds:
             state.samples.popleft()
-        if len(state.samples) >= 4:
-            state.baseline = float(np.median([value for _, value in state.samples]))
+
+        # Recompute the robust baseline and spread a few times a second, not
+        # per packet: the median of a 2700-sample window is the same either
+        # way, and the links differ widely in how noisy they are, so a fixed
+        # score threshold cannot serve all of them.
+        if now >= state.recalc_at and len(state.samples) >= 8:
+            values = np.fromiter((value for _, value in state.samples),
+                                 dtype=float)
+            median = float(np.median(values))
+            mad = float(np.median(np.abs(values - median)))
+            state.baseline = median
+            state.scale = max(1.4826 * mad, MIN_SCALE)
+            state.recalc_at = now + 0.25
+
         state.level = max(0.0, smoothed - state.baseline)
+        state.z = state.level / state.scale if state.scale else 0.0
         self._decide()
         return metrics
 
     def _decide(self):
         """Pick the sector, with a dominant link and a hold time."""
-        ranked = sorted(self.states.values(), key=lambda s: s.level, reverse=True)
+        ranked = sorted(self.states.values(), key=lambda s: s.z, reverse=True)
         if not ranked:
             return
         best = ranked[0]
         runner = ranked[1] if len(ranked) > 1 else None
 
-        if best.level < self.threshold:
+        if best.z < self.threshold:
             target = SECTOR_EMPTY
-        elif (runner is not None and runner.level >= self.threshold
-              and best.level < runner.level * self.margin):
+        elif (runner is not None and runner.z >= self.threshold
+              and best.z < runner.z * self.margin):
             # Two links are disturbed about equally and both are above the
             # threshold: the person is between them.  No single link can name
             # that, but "middle" is still a useful answer.
@@ -153,17 +173,19 @@ class LinkTracker:
             links.append({
                 'name': state.name,
                 'level': round(state.level, 5),
+                'z': round(state.z, 2),
+                'scale': round(state.scale, 5),
                 'baseline': round(state.baseline, 5),
                 'motion': metrics.get('smoothed'),
                 'rssi': state.rssi,
                 'packets': state.packets,
             })
-        levels = [link['level'] for link in links]
-        total = sum(levels)
+        scores = [link['z'] for link in links]
+        total = sum(scores)
         return {
             'links': links,
             'sector': self.sector,
-            'confidence': (round(max(levels) / total, 3)
+            'confidence': (round(max(scores) / total, 3)
                            if self.sector and total > 0 else 0.0),
             'threshold': self.threshold,
             'since': round(time.time() - self.sector_since, 1),
