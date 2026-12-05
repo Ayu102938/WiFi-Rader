@@ -44,13 +44,13 @@ import time
 
 import numpy as np
 
-from csi_common import (PacketStats, Progress, SerialOpenError, fmt_opt,
+from csi_common import (Ema, PacketStats, Progress, SerialOpenError, fmt_opt,
                         iter_csi_packets, open_serial)
 from csi_detectors import MotionDetector
 
 SAMPLE_INTERVAL = 0.25      # seconds between recorded snapshots
 CSV_COLUMNS = ['timestamp', 'round', 'label', 'link', 'score', 'smoothed',
-               'rssi']
+               'static', 'drssi', 'rssi']
 
 
 def link_name(mac):
@@ -81,6 +81,18 @@ class LinkBank:
         self.latest = {}            # mac -> last metrics dict
         self.packet_count = {}      # mac -> packets used
         self.last_rssi = {}         # mac -> RSSI of that link's last packet
+        # Empty-room fingerprint: the mean gain-normalized amplitude per
+        # subcarrier.  A person who stands still barely changes the motion
+        # score (that one measures fluctuation, not displacement), but they do
+        # change this vector, so ``static`` is how far the link has moved away
+        # from its empty state.
+        self.reference = {}         # mac -> mean normalized amplitude
+        self.ref_rssi = {}          # mac -> mean RSSI while measuring it
+        self.static = {}            # mac -> Ema of |normalized - reference|
+        self.collecting_reference = False
+        self._ref_sum = {}
+        self._ref_count = {}
+        self._ref_rssi_sum = {}
 
     def update(self, row, amplitude, rssi):
         """Feed one packet to the detector of its transmitter."""
@@ -98,18 +110,59 @@ class LinkBank:
         self.latest[mac] = metrics
         self.packet_count[mac] += 1
         self.last_rssi[mac] = rssi
+
+        normalized = detector.last_normalized
+        if normalized is not None:
+            if self.collecting_reference:
+                if mac in self._ref_sum:
+                    self._ref_sum[mac] = self._ref_sum[mac] + normalized
+                else:
+                    self._ref_sum[mac] = normalized.copy()
+                self._ref_count[mac] = self._ref_count.get(mac, 0) + 1
+                self._ref_rssi_sum[mac] = self._ref_rssi_sum.get(mac, 0.0) + rssi
+            else:
+                reference = self.reference.get(mac)
+                if reference is not None and reference.shape == normalized.shape:
+                    deviation = float(np.mean(np.abs(normalized - reference)))
+                    ema = self.static.get(mac)
+                    if ema is None:
+                        # ~0.05 at 40 packets/s settles in about half a
+                        # second, fast enough to react to a person stepping in
+                        # and slow enough not to show packet-level noise.
+                        ema = Ema(0.05)
+                        self.static[mac] = ema
+                    ema.update(deviation)
         return metrics
+
+    def start_reference(self):
+        """Begin measuring the empty-room fingerprint of every link."""
+        self.collecting_reference = True
+        self._ref_sum.clear()
+        self._ref_count.clear()
+        self._ref_rssi_sum.clear()
+
+    def finish_reference(self):
+        """Freeze the fingerprint measured during the baseline capture."""
+        self.collecting_reference = False
+        for mac, total in self._ref_sum.items():
+            count = self._ref_count.get(mac, 0)
+            if count:
+                self.reference[mac] = total / count
+                self.ref_rssi[mac] = self._ref_rssi_sum[mac] / count
+        self.static.clear()
 
     def links(self):
         """Transmitter MACs in a stable order."""
         return sorted(self.detectors)
 
     def snapshot(self, ready_only=True):
-        """Return ``[(link, score, smoothed, rssi), ...]`` for every link.
+        """Return one tuple per link: ``(link, score, smoothed, static,
+        drssi, rssi)``.
 
         A link is ready once its own sliding window is full: before that the
         variance is still inflated by the warm-up and cannot be compared with
-        the other links.
+        the other links.  ``static`` is ``None`` until an empty-room
+        fingerprint exists, ``drssi`` is the RSSI difference to the fingerprint.
         """
         out = []
         for mac in self.links():
@@ -118,8 +171,16 @@ class LinkBank:
                 continue
             if ready_only and metrics['window_fill'] < metrics['window_size']:
                 continue
+            rssi = self.last_rssi.get(mac, 0)
+            if self.collecting_reference:
+                static = 0.0
+            else:
+                ema = self.static.get(mac)
+                static = ema.value if ema is not None else None
+            reference = self.ref_rssi.get(mac)
+            drssi = (rssi - reference) if reference is not None else None
             out.append((link_name(mac), metrics['score'],
-                        metrics['smoothed'], self.last_rssi.get(mac, 0)))
+                        metrics['smoothed'], static, drssi, rssi))
         return out
 
     def ready_links(self):
@@ -152,6 +213,9 @@ def build_arg_parser():
     rec.add_argument('--rounds', type=int, default=3,
                      help='how many times to visit every label '
                           '(report holds one round out to score the rest)')
+    rec.add_argument('--baseline-label', default='empty',
+                     help='label whose capture measures the empty-room '
+                          'fingerprint that --metric static compares against')
     rec.add_argument('--settle', type=float, default=3.0,
                      help='seconds ignored after the label is set, so the '
                           'operator can step away from the link')
@@ -170,6 +234,13 @@ def build_arg_parser():
     rep = sub.add_parser('report', help='score a capture')
     rep.set_defaults(func=cmd_report)
     rep.add_argument('csv_path', help='CSV written by the record command')
+    rep.add_argument('--metric', choices=METRICS, default='static',
+                     help='static: deviation of the channel fingerprint from '
+                          'the empty capture (a still person is only visible '
+                          'to this one); motion: the variance score; drssi: '
+                          'the RSSI difference to the empty capture')
+    rep.add_argument('--baseline-label', default='empty',
+                     help='label that was captured with nobody in the room')
     rep.add_argument('--min-samples', type=int, default=8,
                      help='snapshots a (round, label) group needs per link '
                           'to be scored')
@@ -205,6 +276,14 @@ def capture(ser, bank, stats, writer, out_file, label, round_no, args):
     deadline = settle_end + args.seconds
     next_sample = settle_end
     samples = 0
+    baseline = label == args.baseline_label
+    # On the baseline capture the first half measures the empty-room
+    # fingerprint and the second half records what an empty room looks like
+    # measured against it, which is exactly the noise floor this metric has.
+    switch_at = settle_end + args.seconds / 2.0
+    reference_done = not baseline
+    if baseline:
+        bank.start_reference()
 
     for packet in iter_csi_packets(ser, stats):
         now = time.monotonic()
@@ -212,16 +291,26 @@ def capture(ser, bank, stats, writer, out_file, label, round_no, args):
             row, amplitude, rssi = packet
             bank.update(row, amplitude, rssi)
 
+        if not reference_done and now >= switch_at:
+            bank.finish_reference()
+            reference_done = True
+
         if now >= next_sample:
-            for link, score, smoothed, rssi in bank.snapshot(ready_only=True):
-                writer.writerow(['%.3f' % time.time(), round_no, label, link,
-                                 fmt_opt(score), fmt_opt(smoothed), rssi])
-            out_file.flush()
-            samples += 1
+            if reference_done:
+                for (link, score, smoothed, static,
+                     drssi, rssi) in bank.snapshot(ready_only=True):
+                    writer.writerow(['%.3f' % time.time(), round_no, label,
+                                     link, fmt_opt(score), fmt_opt(smoothed),
+                                     fmt_opt(static), fmt_opt(drssi), rssi])
+                out_file.flush()
+                samples += 1
             next_sample = now + args.sample_interval
 
         if now < settle_end:
             progress.show('  準備中... 残り %.0f s' % (settle_end - now))
+        elif not reference_done:
+            progress.show('  空室の指紋を計測中... 残り %4.1f s'
+                          % max(0.0, switch_at - now))
         else:
             progress.show('  取得中... 残り %4.1f s   %s'
                           % (max(0.0, deadline - now), describe(bank)))
@@ -229,6 +318,8 @@ def capture(ser, bank, stats, writer, out_file, label, round_no, args):
         if now >= deadline:
             break
 
+    if not reference_done:
+        bank.finish_reference()
     print()
     return samples
 
@@ -288,19 +379,32 @@ def cmd_record(args):
     return 0
 
 
+METRICS = ('static', 'motion', 'drssi')
+
+
 def load_capture(path):
-    """Read the capture into ``{(round, label): {link: [smoothed, ...]}}``."""
+    """Read a capture into ``{(round, label): {link: {metric: [...]}}}``.
+
+    Older captures only carry the motion score; rows without a static value
+    (the baseline capture itself) keep an empty list for it.
+    """
     groups = {}
     with open(path, newline='') as handle:
         for row in csv.DictReader(handle):
             try:
                 round_no = int(row['round'])
-                smoothed = float(row['smoothed'])
+                motion = float(row['smoothed'])
             except (TypeError, ValueError, KeyError):
                 continue
-            key = (round_no, row['label'])
-            groups.setdefault(key, {}).setdefault(row['link'], []).append(
-                smoothed)
+            link = row['link']
+            entry = groups.setdefault((round_no, row['label']), {})
+            series = entry.setdefault(link, {metric: [] for metric in METRICS})
+            series['motion'].append(motion)
+            for metric in ('static', 'drssi'):
+                try:
+                    series[metric].append(float(row[metric]))
+                except (TypeError, ValueError, KeyError):
+                    pass
     return groups
 
 
@@ -314,6 +418,22 @@ def fmt_matrix(matrix, row_labels, col_labels):
                      + ''.join(str(count).rjust(width)
                                for count in matrix[true_label]))
     return '\n'.join(lines)
+
+
+def print_table(title, table, links, args_note=''):
+    """Print one metric table: label, round, one column per link."""
+    print('\n== %s ==' % title)
+    header = 'label'.ljust(12) + 'round'.rjust(6)
+    header += ''.join(link.rjust(12) for link in links)
+    header += '   dominant'
+    print(header)
+    for key in sorted(table):
+        vector = table[key]
+        print(key[1].ljust(12) + str(key[0]).rjust(6)
+              + ''.join(('%12.4f' % value) for value in vector)
+              + '   ' + links[int(np.argmax(vector))])
+    if args_note:
+        print('  ' + args_note)
 
 
 def cmd_report(args):
@@ -330,63 +450,48 @@ def cmd_report(args):
     print('links: %s' % ', '.join(links))
     print('labels: %s' % ', '.join(labels))
     print('rounds: %s' % ', '.join(str(r) for r in rounds))
+    print('metric: %s' % args.metric)
 
-    # Per (round, label) mean smoothed score per link.  A group that is
-    # missing a link (that transmitter was silent) is reported, not averaged.
+    # Per (round, label) mean of the chosen metric per link.  A group missing a
+    # link (that transmitter was silent) is reported, not averaged.
     table = {}
     for key, per_link in groups.items():
-        if any(len(values) < args.min_samples for values in per_link.values()):
-            print('  skip %s: fewer than %d samples'
-                  % (key, args.min_samples))
-            continue
-        if len(per_link) != len(links):
-            print('  skip %s: only %d of %d links seen'
-                  % (key, len(per_link), len(links)))
-            continue
-        table[key] = np.array([float(np.mean(per_link[link])) for link in links])
+        vectors = []
+        for link in links:
+            series = per_link.get(link, {}).get(args.metric, [])
+            if len(series) < args.min_samples:
+                break
+            vectors.append(float(np.mean(series)))
+        else:
+            table[key] = np.array(vectors)
 
     if not table:
-        print('error: nothing to score', file=sys.stderr)
+        print('error: nothing to score (a capture without the static column '
+              'needs --metric motion)', file=sys.stderr)
         return 2
 
-    print('\n== per-round mean score (higher = that link is disturbed) ==')
-    header = 'label'.ljust(12) + 'round'.rjust(6)
-    header += ''.join(link.rjust(12) for link in links)
-    header += '   dominant'
-    print(header)
-    for (round_no, label) in sorted(table):
-        vector = table[(round_no, label)]
-        print(label.ljust(12) + str(round_no).rjust(6)
-              + ''.join(('%12.5f' % value) for value in vector)
-              + '   ' + links[int(np.argmax(vector))])
+    print_table('mean %s per link' % args.metric, table, links)
 
-    # Links do not share a baseline - a short link reads several times lower
-    # than a long one, and the level drifts between rounds.  Dividing by the
-    # round's own ``empty`` capture gives the disturbance relative to that
-    # round, which is what the classes are about.  Without an ``empty`` label
-    # fall back to scaling each link by its overall mean.
-    baselines = {round_no: table[(round_no, 'empty')]
-                 for round_no in rounds if (round_no, 'empty') in table}
-    features = {}
+    # Every link has its own floor - both the motion score and the
+    # fingerprint distance read several times higher on one link than on the
+    # other even with nobody in the room - so subtract what that link showed
+    # during the same round's baseline capture.
+    features = dict(table)
+    baselines = {round_no: table[(round_no, args.baseline_label)]
+                 for round_no in rounds
+                 if (round_no, args.baseline_label) in table}
     if baselines:
-        for key, vector in table.items():
-            base = baselines.get(key[0])
-            if base is not None:
-                features[key] = vector / np.where(base > 0, base, 1.0)
-        print('\n== score relative to that round\'s empty capture ==')
-        header = 'label'.ljust(12) + 'round'.rjust(6)
-        header += ''.join(link.rjust(12) for link in links)
-        print(header)
-        for key in sorted(features):
-            print(key[1].ljust(12) + str(key[0]).rjust(6)
-                  + ''.join(('%11.2fx' % value) for value in features[key]))
-        if 'empty' not in labels:
-            print('  (no empty capture: using raw scores)')
+        features = {key: vector - baselines[key[0]]
+                    for key, vector in table.items() if key[0] in baselines}
+        print_table('minus the round\'s %s capture (per-link floor removed)'
+                    % args.baseline_label, features, links)
+        if args.metric == 'static':
+            print('  (空室のノイズ床を差し引いた値。ノイズ床は %.4f / %.4f 程度)'
+                  % tuple(np.mean([baselines[r] for r in sorted(baselines)],
+                                  axis=0)))
     else:
-        totals = np.array([np.mean([table[key][i] for key in table])
-                           for i in range(len(links))])
-        scale = np.where(totals > 0, totals, 1.0)
-        features = {key: table[key] / scale for key in table}
+        print('  (no %s capture: using raw values as they are)'
+              % args.baseline_label)
 
     # Leave one round out: build the class centroids from the other rounds and
     # score this round.

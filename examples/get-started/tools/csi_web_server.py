@@ -51,6 +51,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import csi_common
 import csi_detectors
+import csi_links
 
 WEB_ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'web')
 
@@ -131,25 +132,34 @@ class SyntheticSource:
 
     kind = 'synthetic'
 
-    def __init__(self, rate=100.0, idle_seconds=20.0, busy_seconds=8.0):
+    def __init__(self, rate=100.0, idle_seconds=20.0, busy_seconds=8.0,
+                 links=1):
         self.rate = rate
         self.idle_seconds = idle_seconds
         self.busy_seconds = busy_seconds
+        self.links = max(1, int(links))
         self.text = ''
+        self.sent = 0
         self.start = time.monotonic()
         self.next_due = self.start
         self.rng = random.Random(1234)
         self.description = ('synthetic stream (%.0f packets/s, %.0fs idle / '
-                            '%.0fs busy)' % (rate, idle_seconds, busy_seconds))
+                            '%.0fs busy, %d link%s)'
+                            % (rate, idle_seconds, busy_seconds, self.links,
+                               '' if self.links == 1 else 's'))
 
-    def _busy(self, elapsed):
-        cycle = self.idle_seconds + self.busy_seconds
-        phase = elapsed % cycle
-        if phase < self.idle_seconds:
+    def _busy(self, elapsed, index=0):
+        # Several links are busy one after the other, so a fan has something
+        # to point at instead of all of them moving together.
+        slot = self.idle_seconds + self.busy_seconds
+        position = (elapsed + index * slot) % (slot * self.links)
+        if position >= slot:
+            return 0.0
+        if position < self.idle_seconds:
             return 0.0
         # 0.5 s ramp in and out so the transition is not a step.
-        ramp = min(1.0, (phase - self.idle_seconds) / 0.5,
-                   (cycle - phase) / 0.5)
+        ramp = min(1.0, (position - self.idle_seconds) / 0.5,
+                   (slot - position) / 0.5)
         return max(0.0, ramp)
 
     def readline(self):
@@ -159,14 +169,17 @@ class SyntheticSource:
         if delay > 0:
             time.sleep(delay)
 
-        strength = self._busy(now - self.start) * 400.0
+        self.sent += 1
+        index = self.sent % self.links
+        strength = self._busy(now - self.start, index) * 400.0
         values = []
         for _ in range(64):
             real = 1000.0 + self.rng.gauss(0, 3) + self.rng.gauss(0, strength)
             imag = 1000.0 + self.rng.gauss(0, 3) + self.rng.gauss(0, strength)
             values.append(int(round(imag)))
             values.append(int(round(real)))
-        row = ['CSI_DATA', '1', '"aa:bb:cc:dd:ee:ff"', '-50', '11', '1', '0',
+        mac = '"aa:bb:cc:dd:ee:%02x"' % (index + 1)
+        row = ['CSI_DATA', '1', mac, '-50', '11', '1', '0',
                '1', '0', '1', '0', '0', '0', '0', '-95', '0', '11', '0',
                '12345', '0', '128', '0', str(len(values)), '0',
                '"%s"' % json.dumps(values)]
@@ -181,7 +194,8 @@ def build_source(args):
     if args.replay:
         return ReplaySource(args.replay, args.replay_rate)
     if args.synthetic:
-        return SyntheticSource(args.replay_rate)
+        return SyntheticSource(args.replay_rate,
+                               links=args.synthetic_links)
     return SerialSource(args.port, args.baud)
 
 
@@ -199,6 +213,7 @@ def default_config(tool='motion'):
         'energy_metric': 'power',
         'trend_window': 2.0,
         'edge_skip': 10,
+        'zone_threshold': 3.0,
     }
 
 
@@ -214,6 +229,10 @@ CONFIG_RULES = {
     'activity_window': (float, 1.0, 20.0),
     'energy_metric': (str, None, None),
     'trend_window': (float, 0.2, 10.0),
+    # How far above a link's own median, in units of that link's own spread,
+    # counts as "a person is on this link".  It has to be settable from the
+    # dashboard: the right value depends on the room and is found on site.
+    'zone_threshold': (float, 0.5, 20.0),
 }
 
 
@@ -280,11 +299,19 @@ def make_detector(config):
 class Session:
     """Owns the detector and everything the dashboard displays."""
 
-    def __init__(self, source, config):
+    def __init__(self, source, config, zone_threshold=0.010,
+                 zone_baseline=300.0):
         self.source = source
         self.lock = threading.Lock()
         self.config = dict(config)
         self.detector = make_detector(self.config)
+        # Per-transmitter scores for the sector view.  Kept independent of the
+        # selected detector so switching the detector never blanks it.
+        self.links = csi_links.LinkTracker(
+            window=int(self.config.get('window') or 200),
+            baseline_seconds=zone_baseline,
+            threshold=float(self.config.get('zone_threshold')
+                            or zone_threshold))
         self.stats = csi_common.PacketStats()
         self.started = time.time()
         self.latest = {}
@@ -319,6 +346,10 @@ class Session:
                     continue
                 if metrics.get('score') is not None:
                     self.stats.scored += 1
+                try:
+                    self.links.update(row, amplitude, rssi)
+                except Exception:  # noqa: BLE001 - never kill the reader
+                    pass
                 self._publish(metrics, rssi, detector)
         except (OSError, RuntimeError) as exc:  # serial disappeared, port closed
             self._fail(str(exc))
@@ -412,6 +443,7 @@ class Session:
                 return None, error
             self.config = config
             self.detector = make_detector(config)
+            self.links.threshold = float(config['zone_threshold'])
             self.stats.reset()
             self.history.clear()
             self.events.clear()
@@ -435,6 +467,7 @@ class Session:
                 'wave': list(self.wave),
                 'point': point,
                 'last_event': self.events[0] if self.events else None,
+                'zone': self.links.snapshot(),
                 'error': self.error,
                 'uptime': round(time.time() - self.started, 1),
             }
@@ -459,6 +492,7 @@ class Session:
                 'wave': list(self.wave),
                 'history': list(self.history),
                 'events': list(self.events),
+                'zone': self.links.snapshot(),
                 'error': self.error,
                 'uptime': round(time.time() - self.started, 1),
             }
@@ -496,6 +530,18 @@ class DashboardHandler(BaseHTTPRequestHandler):
 
     server_version = 'WiFiRaderDashboard/1.0'
     protocol_version = 'HTTP/1.1'
+
+    def handle_error(self, request, client_address):
+        """Stay quiet when a browser drops a connection mid-request.
+
+        Every reload and every closed tab ends with a reset or a broken pipe,
+        which the base class reports as a traceback.  During a day-long
+        exhibit that buries the errors that matter.
+        """
+        error = sys.exc_info()[1]
+        if isinstance(error, (ConnectionResetError, BrokenPipeError)):
+            return
+        super().handle_error(request, client_address)
 
     def log_message(self, fmt, *args):
         if self.server.verbose:
@@ -665,8 +711,20 @@ def main(argv=None):
     parser.add_argument('--synthetic', action='store_true',
                         help='generate a synthetic stream instead of reading '
                              'the board (development aid)')
+    parser.add_argument('--synthetic-links', type=int, default=1,
+                        help='how many transmitters the synthetic stream fakes')
     parser.add_argument('--replay-rate', type=float, default=100.0,
                         help='packets per second for --replay/--synthetic')
+    parser.add_argument('--zone-threshold-link', action='append', default=[],
+                        metavar='NAME=SIGMA',
+                        help='threshold override for one link, e.g. 00:01=6; '
+                             'repeatable')
+    parser.add_argument('--zone-threshold', type=float, default=3.0,
+                        help='how many standard deviations above its own '
+                             'median a link must be to count as occupied')
+    parser.add_argument('--zone-baseline', type=float, default=300.0,
+                        help='seconds of history used for each link\'s median; '
+                             'keep it well above how long a visitor stays')
     parser.add_argument('--verbose', action='store_true',
                         help='log every HTTP request')
     args = parser.parse_args(argv)
@@ -685,7 +743,17 @@ def main(argv=None):
         print('error: %s' % exc, file=sys.stderr)
         return 1
 
-    session = Session(source, default_config(args.tool))
+    session = Session(source, default_config(args.tool),
+                      zone_threshold=args.zone_threshold,
+                      zone_baseline=args.zone_baseline)
+    for item in args.zone_threshold_link:
+        name, _, value = item.partition('=')
+        try:
+            session.links.thresholds[name.strip().upper()] = float(value)
+        except ValueError:
+            print('error: --zone-threshold-link expects NAME=SIGMA, got %r'
+                  % item, file=sys.stderr)
+            return 2
     server = ThreadingHTTPServer((args.host, args.http_port), DashboardHandler)
     server.session = session
     server.stopping = session.stopped

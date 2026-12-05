@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>WiFi-Rader ゾーン表示</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9; --panel: #ffffff; --ink: #16181d; --muted: #5c6472;
+    --line: #dde1e7; --accent: #2f6df6; --idle: #8a93a3; --warm: #e08b2f;
+    --c1: #2f6df6; --c2: #e08b2f; --c3: #2fa36b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101216; --panel: #171a20; --ink: #eef1f6; --muted: #9aa3b2;
+      --line: #2a2f38; --accent: #6f9dff; --idle: #6b7482; --warm: #e0a45f;
+      --c1: #6f9dff; --c2: #e0a45f; --c3: #4fd39a;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, "Noto Sans JP", sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: baseline; gap: 16px;
+    padding: 14px 26px; border-bottom: 1px solid var(--line); flex-wrap: wrap;
+  }
+  h1 { font-size: 18px; margin: 0; font-weight: 650; letter-spacing: .02em; }
+  .badge {
+    font-size: 12px; padding: 3px 10px; border-radius: 999px;
+    border: 1px solid var(--line); color: var(--muted);
+  }
+  .badge.live { color: var(--accent); border-color: var(--accent); }
+  .badge.dead { color: #d1435b; border-color: #d1435b; }
+  main {
+    flex: 1; min-height: 0; display: grid; gap: 16px; padding: 18px 26px 18px;
+    grid-template-columns: minmax(300px, 380px) 1fr;
+    grid-template-rows: auto minmax(180px, 1fr);
+  }
+  .stage {
+    grid-row: 1 / span 2; display: flex; flex-direction: column;
+    gap: 8px; align-items: center; justify-content: center; text-align: center;
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 16px; padding: 16px;
+  }
+  .stage svg { width: 100%; height: auto; max-height: 300px; }
+  .combined {
+    grid-column: 2; grid-row: 2; display: flex; flex-direction: column;
+    gap: 8px; background: var(--panel); border: 1px solid var(--line);
+    border-radius: 16px; padding: 14px 16px; min-height: 0;
+  }
+  .combined h2 { margin: 0; font-size: 14px; font-weight: 600; color: var(--muted); }
+  .combined canvas { flex: 1; width: 100%; min-height: 0; display: block; }
+  .legend { display: flex; gap: 16px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; }
+  .state {
+    font-size: clamp(34px, 6vw, 68px); font-weight: 700; line-height: 1.05;
+    transition: color .2s ease; text-align: center;
+  }
+  .state.idle { color: var(--idle); }
+  .state.active { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 13px; text-align: center; min-height: 34px; }
+  .zones { display: grid; gap: 14px; grid-auto-flow: column; grid-auto-columns: 1fr; }
+  .zone {
+    background: var(--panel); border: 1px solid var(--line);
+    border-radius: 14px; padding: 14px; display: flex; flex-direction: column;
+    gap: 8px; transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .zone.hot { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
+  .zone.down { opacity: .55; border-style: dashed; }
+  .zone h2 { margin: 0; font-size: 20px; font-weight: 650; display: flex; gap: 8px; align-items: baseline; }
+  .zone .tag { font-size: 11px; color: var(--muted); font-family: ui-monospace, monospace; }
+  .zone .meta { font-size: 12px; color: var(--muted); }
+  .zone canvas { width: 100%; height: 48px; display: block; }
+  .zone .wf { height: 34px; }
+  .bar { height: 8px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s linear; }
+  footer {
+    color: var(--muted); font-size: 12px; display: flex; gap: 16px;
+    flex-wrap: wrap; align-items: center; padding: 0 26px 16px;
+  }
+  .tune { display: inline-flex; align-items: center; gap: 6px; }
+  .tune input {
+    width: 80px; padding: 3px 6px; font: inherit; background: var(--panel);
+    color: var(--ink); border: 1px solid var(--line); border-radius: 6px;
+  }
+  footer button {
+    font: inherit; padding: 3px 10px; border-radius: 6px; border: 1px solid var(--line);
+    background: var(--panel); color: var(--ink); cursor: pointer;
+  }
+  footer button:hover { border-color: var(--accent); color: var(--accent); }
+  @media (max-width: 820px) {
+    main { grid-template-columns: 1fr; grid-template-rows: auto auto auto; }
+    .stage { grid-row: auto; }
+    .zones { grid-auto-flow: row; grid-auto-columns: auto; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>WiFi-Rader ゾーン表示</h1>
+  <span class="badge" id="badge">接続待ち</span>
+  <span class="badge" id="links-badge">—</span>
+</header>
+<main>
+  <section class="stage">
+    <svg id="fan" viewBox="0 0 300 200" role="img" aria-label="扇のどのゾーンが反応しているか"></svg>
+    <div class="state idle" id="state">—</div>
+    <p class="sub" id="sub">しばらくお待ちください（各リンクの基準値を計測中）</p>
+  </section>
+  <section class="zones" id="zones" aria-label="リンクごとの乱れ"></section>
+  <section class="combined">
+    <h2>3 本のリンクのスコア（直近 60 秒）</h2>
+    <canvas id="combined"></canvas>
+    <div class="legend" id="legend"></div>
+  </section>
+</main>
+<footer>
+  <span id="threshold">—</span>
+  <span id="uptime">—</span>
+  <label class="tune">しきい値 (σ)
+    <input id="threshold-input" type="number" step="0.5" min="0.5" max="20" inputmode="decimal">
+  </label>
+  <button type="button" id="threshold-apply">適用</button>
+  <span id="apply-note"></span>
+  <span>?labels=左,中央,右 で表示名を変更</span>
+</footer>
+<script src="zone.js"></script>
+</body>
+</html>
