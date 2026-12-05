@@ -16,6 +16,8 @@ const labels = (() => {
   const raw = new URLSearchParams(location.search).get('labels');
   return raw ? raw.split(',').map((s) => s.trim()).filter(Boolean) : [];
 })();
+const centerLabel =
+  new URLSearchParams(location.search).get('center') || '中央';
 
 const cards = new Map();
 
@@ -57,7 +59,11 @@ function render(zone) {
       Math.min(100, (link.level / max) * 100).toFixed(1) + '%';
   });
 
-  if (zone.sector) {
+  if (zone.sector === 'CENTER') {
+    stateEl.textContent = centerLabel;
+    stateEl.className = 'state active';
+    subEl.textContent = '両方のリンクが同じくらい乱れています（中央）';
+  } else if (zone.sector) {
     const index = links.findIndex((link) => link.name === zone.sector);
     stateEl.textContent = labelFor(zone.sector, index);
     stateEl.className = 'state active';
