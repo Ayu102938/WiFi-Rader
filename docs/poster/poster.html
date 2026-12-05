@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<title>WiFi-Rader 展示ポスター</title>
+<style>
+  @page { size: 420mm 594mm; margin: 0; }
+  * { box-sizing: border-box; }
+  :root {
+    --ink: #14161b; --muted: #5b6472; --line: #d9dee6;
+    --accent: #2f6df6; --warm: #e08b2f; --paper: #ffffff; --tint: #f4f6fa;
+  }
+  html, body { margin: 0; padding: 0; background: #e9ecf1; }
+  body {
+    font-family: "Noto Sans JP", "Noto Sans", system-ui, sans-serif;
+    color: var(--ink);
+  }
+  .sheet {
+    width: 420mm; height: 594mm; background: var(--paper); position: relative;
+    padding: 16mm 18mm 14mm; display: flex; flex-direction: column; gap: 7mm;
+    overflow: hidden;
+  }
+  /* --- header --- */
+  header { display: flex; flex-direction: column; gap: 4mm; }
+  .eyebrow {
+    font-size: 5mm; letter-spacing: .18em; color: var(--accent);
+    font-weight: 700; text-transform: uppercase;
+  }
+  h1 {
+    font-size: 21mm; line-height: 1.08; margin: 0; font-weight: 800;
+    letter-spacing: .01em;
+  }
+  h1 small { display: block; font-size: 8mm; font-weight: 600; color: var(--muted); margin-top: 3mm; letter-spacing: .02em; }
+  .lead {
+    font-size: 5.6mm; line-height: 1.65; color: var(--ink); max-width: 300mm;
+  }
+  .rule { height: 2.2mm; background: var(--accent); width: 42mm; border-radius: 2mm; }
+
+  /* --- photo slots --- */
+  .photo {
+    position: relative; overflow: hidden; border-radius: 5mm;
+    background:
+      repeating-linear-gradient(45deg, #eef1f6 0 6mm, #e6eaf1 6mm 12mm);
+    border: 0.6mm dashed #c3cbd8;
+  }
+  .photo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover;
+                object-position: center 30%; }
+  .photo .hint {
+    position: absolute; inset: 0; display: flex; align-items: center;
+    justify-content: center; font-size: 4.2mm; color: #8a94a4;
+    font-family: ui-monospace, monospace; text-align: center; padding: 4mm;
+  }
+  .photo img + .hint { display: none; }
+
+  .hero { height: 126mm; }
+  .hero .cap, .strip .cap {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 3mm 5mm;
+    background: linear-gradient(transparent, rgba(8,10,14,.72));
+    color: #fff; font-size: 4.4mm; font-weight: 600;
+  }
+
+  /* --- two columns --- */
+  .body { display: grid; grid-template-columns: 1.05fr 1fr; gap: 9mm; flex: 1; }
+  .col { display: flex; flex-direction: column; gap: 5mm; }
+  h2 {
+    font-size: 7mm; margin: 0 0 1mm; font-weight: 750; letter-spacing: .01em;
+    display: flex; align-items: center; gap: 3mm;
+  }
+  h2::before {
+    content: ""; width: 7mm; height: 7mm; border-radius: 2mm;
+    background: var(--accent); display: inline-block;
+  }
+  p { margin: 0; font-size: 4.6mm; line-height: 1.6; color: #22262e; }
+  p + p { margin-top: 2mm; }
+  .muted { color: var(--muted); }
+  ul { margin: 0; padding-left: 6mm; font-size: 4.5mm; line-height: 1.6; }
+  li { margin-bottom: 1.5mm; }
+
+  figure { margin: 0; }
+  .diagram { background: var(--tint); border-radius: 5mm; padding: 6mm;
+             flex: 1; display: flex; align-items: center; justify-content: center; }
+  .diagram svg { width: 100%; height: 100%; display: block; }
+
+  .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; }
+  .stat {
+    background: var(--tint); border-radius: 4mm; padding: 4mm; text-align: center;
+  }
+  .stat b { display: block; font-size: 11mm; line-height: 1; color: var(--accent); font-weight: 800; }
+  .stat span { display: block; font-size: 3.8mm; color: var(--muted); margin-top: 2mm; line-height: 1.35; }
+
+  .ui { height: 96mm; }
+
+  /* --- bottom strip --- */
+  .strip { display: grid; grid-template-columns: 1.25fr 0.9fr 0.85fr; gap: 6mm; }
+  .strip .photo { height: 78mm; }
+  .strip .photo img { object-position: center 40%; }
+  .strip .photo.printer img { object-position: center 12%; }
+
+  footer {
+    display: flex; justify-content: space-between; align-items: flex-end;
+    border-top: 0.6mm solid var(--line); padding-top: 4mm; font-size: 4.2mm;
+    color: var(--muted);
+  }
+  footer strong { color: var(--ink); font-size: 5mm; }
+  .qr {
+    width: 26mm; height: 26mm; border-radius: 3mm; border: 0.5mm dashed #c3cbd8;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 3.2mm; color: #8a94a4; text-align: center;
+  }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header>
+    <span class="eyebrow">Wi-Fi CSI Sensing / ESP32</span>
+    <h1>Wi-Fi で「人がいる場所」を見る
+      <small>電波の乱れから、ブースの中のゾーンを推定する</small>
+    </h1>
+    <div class="rule"></div>
+    <p class="lead">
+      送信機 3 台と受信機 1 台を使います。人が送受信の線の上に立つと、そのリンクの電波だけが乱れます。
+      「どのリンクが乱れたか」を見れば、左・中央・右のどこにいるかが分かります。
+    </p>
+  </header>
+
+  <figure class="photo hero">
+    <img src="photos/tx-fan.jpg" alt="扇形に並べた送信機">
+    <span class="hint">photos/tx-fan.jpg<br>（扇形に並べた TX 3 台の写真）</span>
+    <figcaption class="cap">送信機 3 台を扇形に配置し、受信機 1 台で受けます</figcaption>
+  </figure>
+
+  <div class="body">
+    <div class="col">
+      <h2>しくみ</h2>
+      <figure class="diagram">
+        <svg viewBox="0 0 300 150" role="img" aria-label="扇形に置いた送信機と受信機の図">
+          <g fill="none" stroke="#2f6df6" stroke-width="2" stroke-opacity="0.45">
+            <path d="M150 132 L 40 26" />
+            <path d="M150 132 L 150 18" />
+            <path d="M150 132 L 260 26" />
+          </g>
+          <circle cx="150" cy="132" r="7" fill="#14161b" />
+          <text x="150" y="148" text-anchor="middle" font-size="9" fill="#14161b">RX</text>
+          <circle cx="40" cy="26" r="6" fill="#2f6df6" />
+          <circle cx="150" cy="18" r="6" fill="#2f6df6" />
+          <circle cx="260" cy="26" r="6" fill="#2f6df6" />
+          <text x="40" y="14" text-anchor="middle" font-size="9" fill="#2f6df6">TX</text>
+          <text x="150" y="8" text-anchor="middle" font-size="9" fill="#2f6df6">TX</text>
+          <text x="260" y="14" text-anchor="middle" font-size="9" fill="#2f6df6">TX</text>
+        </svg>
+      </figure>
+      <p>
+        アンテナが 1 本ずつなので、電波が来た<strong>角度</strong>は測れません。
+        そこで<strong>遮蔽の幾何</strong>を使います。人がリンクの線に近づくと、そのリンクの受信パターンが崩れる。
+        この崩れを全リンクで比べれば、どのあたりにいるかが分かります。
+      </p>
+      <p class="muted">
+        受信側はパケットごとに送信元 MAC を記録するので、1 本のケーブルに混ざった 3 リンクを PC 側で分離できます。
+      </p>
+    </div>
+
+    <div class="col">
+      <h2>見えるもの</h2>
+      <figure class="photo ui">
+        <img src="photos/zone-ui.png" alt="ゾーン表示の画面">
+        <span class="hint">photos/zone-ui.png<br>（ゾーン表示のスクリーンショット）</span>
+      </figure>
+      <div class="stats">
+        <div class="stat"><b>7σ</b><span>近づいただけで反応</span></div>
+        <div class="stat"><b>20σ</b><span>線の上に立つと</span></div>
+        <div class="stat"><b>&lt;3σ</b><span>無人（誤検出なし）</span></div>
+      </div>
+      <p>
+        ブラウザに、扇の図・いまのゾーン・リンクごとのスコアと波形がリアルタイムで出ます。
+        判定は<strong>直近 5 分の自分の基準</strong>との比較なので、部屋の変化にも自動で追従します。
+      </p>
+    </div>
+  </div>
+
+  <h2>つくったもの</h2>
+  <div class="strip">
+    <figure class="photo">
+      <img src="photos/xiao.jpg" alt="XIAO のケース">
+      <span class="hint">photos/xiao.jpg<br>（XIAO 受信機）</span>
+      <figcaption class="cap">受信機：XIAO ESP32-S3 のケース</figcaption>
+    </figure>
+    <figure class="photo">
+      <img src="photos/stand.jpg" alt="送信機のスタンド">
+      <span class="hint">photos/stand.jpg<br>（送信機のスタンド）</span>
+      <figcaption class="cap">送信機：アンテナを立てる 3D プリントスタンド</figcaption>
+    </figure>
+    <figure class="photo">
+      <img src="photos/printer.jpg" alt="印刷中のプリンタ" style="object-position: center 12%">
+      <span class="hint">photos/printer.jpg<br>（印刷中のようす）</span>
+      <figcaption class="cap">ケースとスタンドは 3D プリンタで出力</figcaption>
+    </figure>
+  </div>
+
+  <footer>
+    <div>
+      <strong>1 人ずつ体験できます</strong><br>
+      ブースの中に入ると、いまいるゾーンが画面に表示されます。<br>
+      〇〇祭 2026 ／ △△ ブース
+    </div>
+    <div class="qr">QR<br>（任意）</div>
+  </footer>
+
+</div>
+</body>
+</html>
