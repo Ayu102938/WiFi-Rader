@@ -300,7 +300,7 @@ class Session:
     """Owns the detector and everything the dashboard displays."""
 
     def __init__(self, source, config, zone_threshold=0.010,
-                 zone_baseline=60.0):
+                 zone_baseline=300.0):
         self.source = source
         self.lock = threading.Lock()
         self.config = dict(config)
@@ -715,11 +715,16 @@ def main(argv=None):
                         help='how many transmitters the synthetic stream fakes')
     parser.add_argument('--replay-rate', type=float, default=100.0,
                         help='packets per second for --replay/--synthetic')
+    parser.add_argument('--zone-threshold-link', action='append', default=[],
+                        metavar='NAME=SIGMA',
+                        help='threshold override for one link, e.g. 00:01=6; '
+                             'repeatable')
     parser.add_argument('--zone-threshold', type=float, default=3.0,
                         help='how many standard deviations above its own '
                              'median a link must be to count as occupied')
-    parser.add_argument('--zone-baseline', type=float, default=60.0,
-                        help='seconds of history used for each link\'s median')
+    parser.add_argument('--zone-baseline', type=float, default=300.0,
+                        help='seconds of history used for each link\'s median; '
+                             'keep it well above how long a visitor stays')
     parser.add_argument('--verbose', action='store_true',
                         help='log every HTTP request')
     args = parser.parse_args(argv)
@@ -741,6 +746,14 @@ def main(argv=None):
     session = Session(source, default_config(args.tool),
                       zone_threshold=args.zone_threshold,
                       zone_baseline=args.zone_baseline)
+    for item in args.zone_threshold_link:
+        name, _, value = item.partition('=')
+        try:
+            session.links.thresholds[name.strip().upper()] = float(value)
+        except ValueError:
+            print('error: --zone-threshold-link expects NAME=SIGMA, got %r'
+                  % item, file=sys.stderr)
+            return 2
     server = ThreadingHTTPServer((args.host, args.http_port), DashboardHandler)
     server.session = session
     server.stopping = session.stopped

@@ -56,9 +56,11 @@ function render(zone) {
   links.forEach((link, index) => {
     const card = ensureCard(link.name, index);
     card.classList.toggle('hot', zone.sector === link.name);
-    card.querySelector('.meta').textContent =
-      link.z.toFixed(1) + ' σ  /  乱れ ' + link.level.toFixed(4) +
-      '  /  RSSI ' + link.rssi + ' dBm';
+    card.classList.toggle('down', link.alive === false);
+    card.querySelector('.meta').textContent = link.alive === false
+      ? '受信が止まっています（TX の電源を確認）'
+      : link.z.toFixed(1) + ' σ  /  乱れ ' + link.level.toFixed(4) +
+        '  /  RSSI ' + link.rssi + ' dBm';
     card.querySelector('.bar span').style.width =
       Math.min(100, Math.max(0, (link.z / max) * 100)).toFixed(1) + '%';
   });

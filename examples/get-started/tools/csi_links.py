@@ -80,7 +80,7 @@ class LinkTracker:
     """One motion score per link plus the sector they point at."""
 
     def __init__(self, window=200, edge_skip=10, subcarriers=None,
-                 baseline_seconds=60.0, threshold=3.0, margin=1.3, hold=90,
+                 baseline_seconds=300.0, threshold=3.0, margin=1.3, hold=90,
                  stale_seconds=5.0):
         self.window = window
         self.edge_skip = edge_skip
@@ -134,8 +134,16 @@ class LinkTracker:
         if now >= state.recalc_at and len(state.samples) >= 8:
             values = np.fromiter((value for _, value in state.samples),
                                  dtype=float)
-            median = float(np.median(values))
-            mad = float(np.median(np.abs(values - median)))
+            # A visitor stays for tens of seconds, so the baseline must look
+            # far enough back not to follow them: with a one-minute window a
+            # person who keeps moving becomes their own baseline and the score
+            # collapses (measured: 5.4 sigma rolling vs 16 sigma against a
+            # long baseline for the same jump test).  Stride the array so the
+            # median stays cheap over the longer window.
+            step = max(1, values.size // 800)
+            sample = values[::step]
+            median = float(np.median(sample))
+            mad = float(np.median(np.abs(sample - median)))
             state.baseline = median
             state.scale = max(1.4826 * mad, MIN_SCALE)
             state.recalc_at = now + 0.25
