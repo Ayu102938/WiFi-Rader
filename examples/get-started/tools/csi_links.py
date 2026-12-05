@@ -54,6 +54,51 @@ def link_name(mac):
     return parts[-1].upper() if parts and parts[-1] else '??'
 
 
+class Baseline:
+    """Robust empty-room reference for one link's motion score.
+
+    Only samples that look like the empty state feed the window.  A booth
+    that is occupied most of the time would otherwise pull the median up to
+    the occupied level within one window and go blind - a visitor staying one
+    to two minutes is a third of a five-minute window, and a queue of them
+    covers it completely.
+    """
+
+    QUIET_SIGMAS = 1.5
+
+    def __init__(self, seconds=300.0, floor=MIN_SCALE):
+        self.seconds = seconds
+        self.floor = floor
+        self.samples = deque()
+        self.median = 0.0
+        self.scale = floor
+        self.ready = False
+
+    def update(self, now, value):
+        """Offer one score; returns ``(median, scale)`` after the update."""
+        quiet = (not self.ready
+                 or value <= self.median + self.QUIET_SIGMAS * self.scale)
+        if quiet:
+            self.samples.append((now, value))
+            while self.samples and now - self.samples[0][0] > self.seconds:
+                self.samples.popleft()
+            self._recompute()
+        return self.median, self.scale
+
+    def _recompute(self):
+        if len(self.samples) < 8:
+            return
+        values = np.fromiter((value for _, value in self.samples), dtype=float)
+        # Stride the array so the median stays cheap over a long window.
+        step = max(1, values.size // 800)
+        sample = values[::step]
+        median = float(np.median(sample))
+        mad = float(np.median(np.abs(sample - median)))
+        self.median = median
+        self.scale = max(1.4826 * mad, self.floor)
+        self.ready = True
+
+
 class LinkState:
     """Everything kept for one transmitter."""
 
@@ -67,6 +112,7 @@ class LinkState:
         self.last_seen = 0.0
         self.wave = []              # last normalized amplitude, downsampled
         self.samples = deque()      # (time, smoothed score)
+        self.baseline_ref = None   # set by LinkTracker
         self.baseline = 0.0
         self.level = 0.0
         self.scale = 0.0        # robust spread of that link's own score
@@ -131,33 +177,17 @@ class LinkTracker:
         if smoothed is None:
             return metrics
 
-        state.samples.append((now, smoothed))
-        while state.samples and now - state.samples[0][0] > self.baseline_seconds:
-            state.samples.popleft()
-
-        # Recompute the robust baseline and spread a few times a second, not
-        # per packet: the median of a 2700-sample window is the same either
-        # way, and the links differ widely in how noisy they are, so a fixed
-        # score threshold cannot serve all of them.
-        if now >= state.recalc_at and len(state.samples) >= 8:
-            values = np.fromiter((value for _, value in state.samples),
-                                 dtype=float)
-            # A visitor stays for tens of seconds, so the baseline must look
-            # far enough back not to follow them: with a one-minute window a
-            # person who keeps moving becomes their own baseline and the score
-            # collapses (measured: 5.4 sigma rolling vs 16 sigma against a
-            # long baseline for the same jump test).  Stride the array so the
-            # median stays cheap over the longer window.
-            step = max(1, values.size // 800)
-            sample = values[::step]
-            median = float(np.median(sample))
-            mad = float(np.median(np.abs(sample - median)))
-            state.baseline = median
-            state.scale = max(1.4826 * mad, MIN_SCALE)
+        # The reference is recomputed a few times a second, not per packet,
+        # and it only learns from quiet samples (see Baseline).
+        if state.baseline_ref is None:
+            state.baseline_ref = Baseline(self.baseline_seconds)
+        if now >= state.recalc_at:
+            state.baseline, state.scale = state.baseline_ref.update(now, smoothed)
             state.recalc_at = now + 0.25
 
         state.level = max(0.0, smoothed - state.baseline)
-        state.z = state.level / state.scale if state.scale else 0.0
+        state.z = (state.level / state.scale
+                   if state.scale and state.baseline_ref.ready else 0.0)
         self._decide()
         return metrics
 
