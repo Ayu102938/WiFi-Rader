@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>WiFi-Rader ゾーン表示</title>
+<link rel="icon" href="data:,">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f7f9;
+    --panel: #ffffff;
+    --ink: #16181d;
+    --muted: #5c6472;
+    --line: #dde1e7;
+    --accent: #2f6df6;
+    --idle: #8a93a3;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101216;
+      --panel: #171a20;
+      --ink: #eef1f6;
+      --muted: #9aa3b2;
+      --line: #2a2f38;
+      --accent: #6f9dff;
+      --idle: #6b7482;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: system-ui, -apple-system, "Noto Sans JP", sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    align-items: baseline;
+    gap: 16px;
+    padding: 18px 28px;
+    border-bottom: 1px solid var(--line);
+  }
+  h1 { font-size: 18px; margin: 0; font-weight: 650; letter-spacing: .02em; }
+  .badge {
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--line);
+    color: var(--muted);
+  }
+  .badge.live { color: var(--accent); border-color: var(--accent); }
+  .badge.dead { color: #d1435b; border-color: #d1435b; }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-rows: auto 1fr auto;
+    gap: 18px;
+    padding: 24px 28px 28px;
+  }
+  .state {
+    font-size: clamp(40px, 9vw, 120px);
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: .01em;
+    transition: color .2s ease;
+  }
+  .state.idle { color: var(--idle); }
+  .state.active { color: var(--accent); }
+  .sub { color: var(--muted); font-size: 15px; margin-top: 10px; }
+  .zones {
+    display: grid;
+    gap: 16px;
+    grid-auto-flow: column;
+    grid-auto-columns: 1fr;
+  }
+  .zone {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    transition: border-color .15s ease, box-shadow .15s ease;
+  }
+  .zone.hot {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+  .zone h2 { margin: 0; font-size: 22px; font-weight: 650; }
+  .zone .meta { font-size: 13px; color: var(--muted); }
+  .bar { height: 10px; border-radius: 999px; background: var(--line); overflow: hidden; }
+  .bar span { display: block; height: 100%; width: 0; background: var(--accent); transition: width .15s linear; }
+  footer { color: var(--muted); font-size: 12px; display: flex; gap: 18px; flex-wrap: wrap; }
+  .empty-hint { color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>WiFi-Rader ゾーン表示</h1>
+  <span class="badge" id="badge">接続待ち</span>
+  <span class="badge" id="links-badge">—</span>
+</header>
+<main>
+  <div>
+    <div class="state idle" id="state">—</div>
+    <p class="sub" id="sub">しばらくお待ちください（各リンクの基準値を計測中）</p>
+  </div>
+  <section class="zones" id="zones" aria-label="リンクごとの乱れ"></section>
+  <footer>
+    <span id="threshold">—</span>
+    <span id="uptime">—</span>
+    <span>?labels=左,右 のように付けると表示名を変えられます</span>
+  </footer>
+</main>
+<script src="zone.js"></script>
+</body>
+</html>

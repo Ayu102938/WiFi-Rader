@@ -30,7 +30,8 @@ Fork したものです。この Fork での追加・変更は[改変内容](#�
 | `csi_occupancy_meter.py` | CLI: 無人 / 1人 / 複数人 |
 | `csi_proximity_meter.py` | CLI: 近づいている / 遠ざかっている / 静止 |
 | `csi_sector_test.py` | 扇形配置の精度実験（送信元 MAC ごとにリンクを分け、正解ラベル付きで記録 → 精度・混同行列） |
-| `csi_web_server.py` + `web/` | 同じ検出器をブラウザで見るローカルダッシュボード |
+| `csi_links.py` | 送信元 MAC ごとのリンク追跡と「どのリンクが乱れているか」の判定（Web のゾーン表示が使う） |
+| `csi_web_server.py` + `web/` | 同じ検出器をブラウザで見るローカルダッシュボード（`/zone.html` はリンク別のゾーン表示） |
 | `csi_data_read_parse.py`, `csi_viewer.html` | 上流の GUI / Web Serial ビューア（生波形） |
 
 CLI ツールは引数解析と表示だけを担当し、統計処理は `csi_detectors.py` にあります。
@@ -87,6 +88,24 @@ python examples/get-started/tools/csi_sector_test.py report fan.csv
   精度が出ません**（`--rounds 2` 以上）
 - TX が 2 台だけでも、`empty` / 左右の判定までは測れます（中央は両方のリンクが
   同時に乱れるので、3 台そろってから本領が出ます）
+
+### ゾーン表示（`/zone.html`）
+
+展示向けに、**どのリンクが最も乱れているか**を大きく出す画面があります。
+
+```bash
+python examples/get-started/tools/csi_web_server.py \
+    -p /dev/ttyACM0 --host 0.0.0.0 --zone-threshold 0.010
+# ブラウザ: http://<PC の IP>:8000/zone.html?labels=左,右
+```
+
+- リンクごとに**直近 60 秒の中央値**を基準にし、そこからの増加分で判定します
+  （リンク間のベースライン差と時間ドリフトを吸収するため）
+- しきい値 `--zone-threshold` は「これ以上動いたら人がいる」の値。**無人で表示が
+  点かない程度**に上げ、`乱れ` の表示を見ながら 2〜3 倍を目安に調整してください
+- 優勢なリンクが 2 本並んだとき（＝扇の中央）は、表示を切り替えずに保持します
+- `?labels=左,右` で表示名を変えられます（並び順はリンク名の昇順）
+- TX の本数は自由。3 本そろうと 3 ゾーンになります
 
 ## 必要なソフトウェア
 
