@@ -67,19 +67,58 @@ EVENT_MIN_INTERVAL = 0.4
 
 
 class SerialSource:
-    """The CSI receiver board."""
+    """The CSI receiver board.
+
+    The receiver's USB link can drop out for a few seconds (thermal resets,
+    a jostled cable) and then come back.  Raising used to kill the whole
+    server, which threw away the learned baselines and darkened the booth
+    for the restart plus the settle time.  Reconnecting here keeps the
+    process and its state alive: the display freezes for the outage and
+    resumes where it left off.
+    """
 
     kind = 'serial'
+    RECONNECT_DELAY = 1.0
 
     def __init__(self, port, baud):
+        self.port = port
+        self.baud = baud
         self.ser = csi_common.open_serial(port, baud)
         self.description = '%s @ %d baud' % (port, baud)
 
     def readline(self):
-        return self.ser.readline()
+        try:
+            return self.ser.readline()
+        except (OSError, ValueError):
+            # pyserial raises SerialException (an OSError) when the device
+            # vanishes mid-read, and ValueError on a handle closed from
+            # another thread.  Both mean: the link is gone, not the process.
+            self._reconnect()
+            return b''
+
+    def _reconnect(self):
+        down = time.time()
+        try:
+            self.ser.close()
+        except Exception:  # noqa: BLE001 - the handle is dead anyway
+            pass
+        print('[serial] link lost, waiting for %s to come back'
+              % self.port, file=sys.stderr, flush=True)
+        while True:
+            time.sleep(self.RECONNECT_DELAY)
+            try:
+                self.ser = csi_common.open_serial(self.port, self.baud)
+            except (csi_common.SerialOpenError, OSError):
+                continue
+            print('[serial] reconnected after %.1f s'
+                  % (time.time() - down), file=sys.stderr, flush=True)
+            return
 
     def close(self):
-        self.ser.close()
+        try:
+            self.ser.close()
+        except Exception:  # noqa: BLE001 - closing a dead handle is fine
+            pass
 
 
 class ReplaySource:

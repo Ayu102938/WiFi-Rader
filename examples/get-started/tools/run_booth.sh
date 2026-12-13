@@ -62,6 +62,6 @@ while true; do
     status=$?
     kill "$watcher" 2>/dev/null
     wait "$watcher" 2>/dev/null
-    echo "[booth] 終了コード $status — 3 秒後に再起動します"
-    sleep 3
+    echo "[booth] 終了コード $status — 1 秒後に再起動します"
+    sleep 1
 done
